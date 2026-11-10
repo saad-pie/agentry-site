@@ -93,7 +93,7 @@ export async function logoutUser(): Promise<void> {
   await signOut(auth);
 }
 
-export async function provisionChatSession(user: User): Promise<{ ok: boolean; url?: string; error?: string; isNetworkOr404?: boolean }> {
+export async function provisionChatSession(user: User): Promise<{ ok: boolean; error?: string }> {
   try {
     const idToken = await user.getIdToken();
     const res = await fetch('https://saadpie1-deepseek-harness.hf.space/api/auth/provision', {
@@ -101,31 +101,19 @@ export async function provisionChatSession(user: User): Promise<{ ok: boolean; u
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        id_token: idToken,
-        email: user.email,
-        name: user.displayName || user.email?.split('@')[0] || 'User',
-      }),
+      credentials: 'include',
+      body: JSON.stringify({ id_token: idToken }),
     });
 
-    if (res.status === 404) {
-      return { ok: false, error: 'Chat service is being set up. Try again shortly.', isNetworkOr404: true };
-    }
-
-    if (!res.ok) {
-      return { ok: false, error: `Provision server returned status ${res.status}`, isNetworkOr404: res.status >= 500 };
-    }
-
     const data = await res.json();
-    if (data.ok && data.url) {
-      return { ok: true, url: data.url };
+    if (!data.ok) {
+      return { ok: false, error: data.detail || data.error || 'Provision failed' };
     }
-    return { ok: false, error: data.error || 'Provision endpoint returned invalid payload.' };
+    return { ok: true };
   } catch (err: any) {
     return {
       ok: false,
-      error: 'Chat service is being set up. Try again shortly.',
-      isNetworkOr404: true,
+      error: err?.message || 'Provision request failed',
     };
   }
 }

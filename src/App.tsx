@@ -45,7 +45,6 @@ import {
   loginWithEmail, 
   registerWithEmail, 
   logoutUser, 
-  provisionChatSession, 
   deprovisionUser,
   deleteFirebaseAccount,
   formatAuthError,
@@ -73,9 +72,8 @@ export default function App() {
   // Terminal copy state
   const [copiedLog, setCopiedLog] = useState(false);
 
-  // Provisioning & Interim feedback states
+  // Provisioning state
   const [provisioning, setProvisioning] = useState(false);
-  const [provisionError, setProvisionError] = useState<{ message: string; showContinue: boolean } | null>(null);
 
   // Account Settings / Deletion states
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
@@ -198,27 +196,48 @@ export default function App() {
     }
   };
 
-  const handleProtectedChatAccess = async () => {
-    if (!currentUser) {
-      navigateTo('/login');
+  async function handleOpenChat() {
+    if (!auth.currentUser) {
+      // Redirect to login if not signed in
+      window.location.href = "/login";
       return;
     }
 
     setProvisioning(true);
-    setProvisionError(null);
+    try {
+      // 1. Get the Firebase ID token
+      const idToken = await auth.currentUser.getIdToken();
 
-    const res = await provisionChatSession(currentUser);
-    setProvisioning(false);
-
-    if (res.ok && res.url) {
-      window.location.href = res.url;
-    } else {
-      setProvisionError({
-        message: res.error || 'Chat service is being set up. Try again shortly.',
-        showContinue: !!res.isNetworkOr404,
+      // 2. Call the Auth Bridge directly from the browser with credentials included
+      const res = await fetch("https://saadpie1-deepseek-harness.hf.space/api/auth/provision", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        // CRITICAL: This allows the browser to accept the Set-Cookie header 
+        // from the HF Space domain (dsh_session).
+        credentials: "include", 
+        body: JSON.stringify({ id_token: idToken }),
       });
+
+      const data = await res.json();
+
+      if (!data.ok) {
+        throw new Error(data.detail || data.error || "Provision failed");
+      }
+
+      // 3. Redirect to the DSH root. The dsh_session cookie is now set.
+      window.location.href = "https://saadpie1-deepseek-harness.hf.space";
+      
+    } catch (error: any) {
+      console.error("Provision error:", error);
+      alert("Authentication failed: " + error.message);
+    } finally {
+      setProvisioning(false);
     }
-  };
+  }
+
+  const handleProtectedChatAccess = handleOpenChat;
 
   const handleDeleteAccount = async () => {
     if (!currentUser) return;
@@ -396,7 +415,7 @@ export default function App() {
             )}
 
             <button
-              onClick={handleProtectedChatAccess}
+              onClick={handleOpenChat}
               disabled={provisioning}
               className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-mono font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition-all hover:scale-[1.02] cursor-pointer"
             >
@@ -417,7 +436,7 @@ export default function App() {
           {/* Mobile Menu Button */}
           <div className="flex items-center gap-2 lg:hidden">
             <button
-              onClick={handleProtectedChatAccess}
+              onClick={handleOpenChat}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg cursor-pointer"
             >
               <span>Chat</span>
@@ -504,7 +523,7 @@ export default function App() {
 
               <div className="pt-2">
                 <button
-                  onClick={() => { handleProtectedChatAccess(); setMobileMenuOpen(false); }}
+                  onClick={() => { handleOpenChat(); setMobileMenuOpen(false); }}
                   className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm hover:bg-emerald-400 transition-colors cursor-pointer"
                 >
                   <span>Launch DeepSeek Harness</span>
@@ -515,45 +534,6 @@ export default function App() {
           )}
         </AnimatePresence>
       </header>
-
-      {/* Provision Error / Interim Fallback Banner */}
-      <AnimatePresence>
-        {provisionError && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="sticky top-16 z-40 bg-amber-950/90 border-b border-amber-500/30 text-amber-200 px-4 py-3 backdrop-blur-md"
-          >
-            <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-sm">
-              <div className="flex items-center gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>{provisionError.message}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                {provisionError.showContinue && (
-                  <a
-                    href="https://saadpie1-deepseek-harness.hf.space"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-white font-mono font-medium flex items-center gap-1"
-                  >
-                    <span>Continue anyway</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                <button
-                  onClick={() => setProvisionError(null)}
-                  className="text-amber-400 hover:text-white p-1 cursor-pointer"
-                  aria-label="Dismiss banner"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* =================================================================
@@ -609,7 +589,7 @@ export default function App() {
               <button 
                 onClick={() => {
                   if (currentUser) {
-                    handleProtectedChatAccess();
+                    handleOpenChat();
                   } else {
                     navigateTo('/signup');
                   }
@@ -1414,7 +1394,7 @@ export default function App() {
               <button 
                 onClick={() => {
                   if (currentUser) {
-                    handleProtectedChatAccess();
+                    handleOpenChat();
                   } else {
                     navigateTo('/signup');
                   }
