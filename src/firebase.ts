@@ -9,6 +9,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile,
   signOut,
+  deleteUser,
   onAuthStateChanged,
   User
 } from 'firebase/auth';
@@ -40,6 +41,8 @@ export function formatAuthError(errorCode: string): string {
       return 'Password should be at least 6 characters long.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
+    case 'auth/requires-recent-login':
+      return 'For security reasons, deleting your account requires recent authentication. Please sign out and sign in again before retrying.';
     case 'auth/popup-closed-by-user':
       return 'Sign-in popup was closed before finishing.';
     case 'auth/popup-blocked':
@@ -126,3 +129,52 @@ export async function provisionChatSession(user: User): Promise<{ ok: boolean; u
     };
   }
 }
+
+export async function deprovisionUser(user: User): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const idToken = await user.getIdToken();
+    const res = await fetch('https://saadpie1-deepseek-harness.hf.space/api/auth/deprovision', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        id_token: idToken,
+      }),
+    });
+
+    if (!res.ok) {
+      let errMsg = `Deprovision request failed with HTTP ${res.status}`;
+      try {
+        const data = await res.json();
+        if (data?.error) errMsg = data.error;
+      } catch (_) {}
+      return { ok: false, error: errMsg };
+    }
+
+    const data = await res.json();
+    if (data && data.ok === true) {
+      return { ok: true };
+    }
+    return { ok: false, error: data?.error || 'Deprovision service returned a non-OK status.' };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Network error while contacting the deprovision service.',
+    };
+  }
+}
+
+export async function deleteFirebaseAccount(user: User): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await deleteUser(user);
+    return { ok: true };
+  } catch (err: any) {
+    const formatted = formatAuthError(err?.code || '');
+    return {
+      ok: false,
+      error: formatted !== 'Authentication failed. Please try again.' ? formatted : (err?.message || 'Failed to delete user account.'),
+    };
+  }
+}
+

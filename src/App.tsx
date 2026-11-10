@@ -34,7 +34,10 @@ import {
   Database, 
   Copy, 
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  Trash2,
+  ChevronDown,
+  AlertTriangle
 } from 'lucide-react';
 import { 
   auth, 
@@ -43,6 +46,8 @@ import {
   registerWithEmail, 
   logoutUser, 
   provisionChatSession, 
+  deprovisionUser,
+  deleteFirebaseAccount,
   formatAuthError,
   checkRedirectResult
 } from './firebase';
@@ -72,8 +77,26 @@ export default function App() {
   const [provisioning, setProvisioning] = useState(false);
   const [provisionError, setProvisionError] = useState<{ message: string; showContinue: boolean } | null>(null);
 
+  // Account Settings / Deletion states
+  const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const dropdownRef = React.useRef<HTMLDivElement>(null);
+
   // Router / pathname sync
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname);
+
+  useEffect(() => {
+    // Close account dropdown when clicking outside
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setAccountDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     // Listen for auth changes
@@ -197,6 +220,41 @@ export default function App() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!currentUser) return;
+    setDeletingAccount(true);
+    setDeleteError(null);
+
+    // 1. Call POST https://saadpie1-deepseek-harness.hf.space/api/auth/deprovision
+    // If response ok: true → proceed to step 2
+    // If response fails → show error, do NOT delete Firebase account (avoids orphaning DSH data)
+    const deprovResult = await deprovisionUser(currentUser);
+    if (!deprovResult.ok) {
+      setDeletingAccount(false);
+      setDeleteError(
+        deprovResult.error || 'Failed to deprovision chat session on DeepSeek Harness. Your account was not deleted to avoid orphaning data.'
+      );
+      return;
+    }
+
+    // 2. Call firebase.auth().currentUser.delete()
+    const deleteResult = await deleteFirebaseAccount(currentUser);
+    if (!deleteResult.ok) {
+      setDeletingAccount(false);
+      setDeleteError(
+        deleteResult.error || 'Failed to delete your Firebase authentication record. Please sign out, sign in again, and retry.'
+      );
+      return;
+    }
+
+    // 3. Redirect to home page, signed out
+    setDeletingAccount(false);
+    setDeleteModalOpen(false);
+    setAccountDropdownOpen(false);
+    setCurrentUser(null);
+    navigateTo('/');
+  };
+
   const copyProductionLog = () => {
     const log = `[agentry-mcp] 8 tools registered: check, search, build, build_from_plan, invoke, status, trace, reason
 [build_from_plan] fetch_url      → 206ms  ✓ trial passed
@@ -258,28 +316,74 @@ export default function App() {
                 <Loader2 className="w-4 h-4 animate-spin" />
               </div>
             ) : currentUser ? (
-              <div className="flex items-center gap-3 bg-white/[0.04] pl-2 pr-3 py-1.5 rounded-full border border-white/[0.08]">
-                {currentUser.photoURL ? (
-                  <img 
-                    src={currentUser.photoURL} 
-                    alt={currentUser.displayName || 'User'} 
-                    className="w-6 h-6 rounded-full object-cover border border-emerald-500/40"
-                  />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold flex items-center justify-center border border-emerald-500/30">
-                    {currentUser.email ? currentUser.email[0].toUpperCase() : 'U'}
-                  </div>
-                )}
-                <span className="text-xs font-mono text-slate-300 max-w-[130px] truncate" title={currentUser.email || ''}>
-                  {currentUser.email}
-                </span>
+              <div className="relative" ref={dropdownRef}>
                 <button
-                  onClick={() => logoutUser()}
-                  className="text-xs text-slate-400 hover:text-red-400 transition-colors ml-1"
-                  title="Sign Out"
+                  onClick={() => setAccountDropdownOpen(!accountDropdownOpen)}
+                  className="flex items-center gap-2 bg-white/[0.04] hover:bg-white/[0.08] pl-2 pr-2.5 py-1.5 rounded-full border border-white/[0.08] transition-colors cursor-pointer group"
+                  title="Account Settings"
+                  aria-expanded={accountDropdownOpen}
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  {currentUser.photoURL ? (
+                    <img 
+                      src={currentUser.photoURL} 
+                      alt={currentUser.displayName || 'User'} 
+                      className="w-6 h-6 rounded-full object-cover border border-emerald-500/40"
+                    />
+                  ) : (
+                    <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold flex items-center justify-center border border-emerald-500/30">
+                      {currentUser.email ? currentUser.email[0].toUpperCase() : 'U'}
+                    </div>
+                  )}
+                  <span className="text-xs font-mono text-slate-300 max-w-[130px] truncate" title={currentUser.email || ''}>
+                    {currentUser.displayName || currentUser.email}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-200 transition-transform ${accountDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
+
+                {/* Dropdown Menu */}
+                <AnimatePresence>
+                  {accountDropdownOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute right-0 mt-2 w-64 rounded-xl bg-[#0b0f19] border border-white/[0.1] shadow-2xl p-2 z-50 backdrop-blur-xl"
+                    >
+                      <div className="px-3 py-2 border-b border-white/[0.06] mb-1">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">Signed in as</div>
+                        <div className="text-xs font-mono text-slate-200 truncate mt-0.5" title={currentUser.email || ''}>
+                          {currentUser.email}
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          setAccountDropdownOpen(false);
+                          logoutUser();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-300 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer text-left"
+                      >
+                        <LogOut className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Sign Out</span>
+                      </button>
+
+                      <div className="my-1 border-t border-white/[0.06]" />
+
+                      <button
+                        onClick={() => {
+                          setAccountDropdownOpen(false);
+                          setDeleteError(null);
+                          setDeleteModalOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer text-left"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete my account</span>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             ) : (
               <button
@@ -340,19 +444,32 @@ export default function App() {
               className="lg:hidden border-b border-white/[0.08] bg-[#070a10]/95 backdrop-blur-2xl px-5 py-5 space-y-4 shadow-2xl"
             >
               {currentUser ? (
-                <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] text-xs font-mono">
-                  <div className="flex items-center gap-2 truncate">
-                    <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold flex items-center justify-center">
-                      {currentUser.email ? currentUser.email[0].toUpperCase() : 'U'}
+                <div className="space-y-3 pb-3 border-b border-white/[0.06]">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <div className="flex items-center gap-2 truncate">
+                      <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold flex items-center justify-center">
+                        {currentUser.email ? currentUser.email[0].toUpperCase() : 'U'}
+                      </div>
+                      <span className="text-slate-300 truncate">{currentUser.email}</span>
                     </div>
-                    <span className="text-slate-300 truncate">{currentUser.email}</span>
+                    <button 
+                      onClick={() => { logoutUser(); setMobileMenuOpen(false); }}
+                      className="text-slate-400 hover:text-white flex items-center gap-1 font-mono text-xs cursor-pointer px-2 py-1 rounded hover:bg-white/[0.06]"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
                   </div>
-                  <button 
-                    onClick={() => { logoutUser(); setMobileMenuOpen(false); }}
-                    className="text-red-400 hover:text-red-300 flex items-center gap-1 font-mono text-xs cursor-pointer"
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setDeleteError(null);
+                      setDeleteModalOpen(true);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:text-red-300 hover:bg-red-500/20 text-xs font-mono transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete my account</span>
                   </button>
                 </div>
               ) : (
@@ -1509,6 +1626,102 @@ export default function App() {
                     </button>
                   </span>
                 )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* DELETE ACCOUNT CONFIRMATION MODAL */}
+      <AnimatePresence>
+        {deleteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              className="w-full max-w-md rounded-2xl glass-panel bg-[#090d16] border border-red-500/30 p-6 sm:p-8 shadow-2xl relative"
+            >
+              <button
+                onClick={() => {
+                  if (!deletingAccount) {
+                    setDeleteModalOpen(false);
+                    setDeleteError(null);
+                  }
+                }}
+                disabled={deletingAccount}
+                className="absolute top-5 right-5 text-slate-400 hover:text-white transition-colors p-1 cursor-pointer disabled:opacity-40"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="space-y-3 mb-6">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-red-500/10 text-red-400 font-mono text-[11px] border border-red-500/20">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>PERMANENT ACTION</span>
+                </div>
+                <h2 className="text-2xl font-bold text-white tracking-tight">
+                  Delete your account?
+                </h2>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  This will deprovision your user session and history on the DeepSeek Harness (<span className="text-slate-300 font-mono">saadpie1-deepseek-harness.hf.space</span>) and delete your authentication credentials.
+                </p>
+              </div>
+
+              {/* Error display if deprovision or deletion fails */}
+              {deleteError && (
+                <div className="mb-5 p-3.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-red-300">Account deletion halted</p>
+                    <p className="leading-relaxed">{deleteError}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs font-mono text-slate-400 space-y-1 mb-6">
+                <div className="text-slate-300 font-medium">Safe 2-phase deletion:</div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="text-emerald-400">1.</span>
+                  <span>Deprovision DeepSeek Harness chat session</span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="text-emerald-400">2.</span>
+                  <span>Delete Firebase authentication account</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => {
+                    setDeleteModalOpen(false);
+                    setDeleteError(null);
+                  }}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-white/[0.1] hover:bg-white/[0.06] text-slate-300 text-xs font-medium transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={handleDeleteAccount}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-lg shadow-red-950/50"
+                >
+                  {deletingAccount ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Deleting account...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Yes, delete my account</span>
+                    </>
+                  )}
+                </button>
               </div>
             </motion.div>
           </div>
