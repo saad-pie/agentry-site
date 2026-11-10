@@ -93,31 +93,6 @@ export async function logoutUser(): Promise<void> {
   await signOut(auth);
 }
 
-export async function provisionChatSession(user: User): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const idToken = await user.getIdToken();
-    const res = await fetch('https://saadpie1-deepseek-harness.hf.space/api/auth/provision', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      credentials: 'include',
-      body: JSON.stringify({ id_token: idToken }),
-    });
-
-    const data = await res.json();
-    if (!data.ok) {
-      return { ok: false, error: data.detail || data.error || 'Provision failed' };
-    }
-    return { ok: true };
-  } catch (err: any) {
-    return {
-      ok: false,
-      error: err?.message || 'Provision request failed',
-    };
-  }
-}
-
 export async function deprovisionUser(user: User): Promise<{ ok: boolean; error?: string }> {
   try {
     const idToken = await user.getIdToken();

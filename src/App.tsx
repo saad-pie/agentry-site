@@ -198,41 +198,18 @@ export default function App() {
 
   async function handleOpenChat() {
     if (!auth.currentUser) {
-      // Redirect to login if not signed in
       window.location.href = "/login";
       return;
     }
 
     setProvisioning(true);
     try {
-      // 1. Get the Firebase ID token
       const idToken = await auth.currentUser.getIdToken();
-
-      // 2. Call the Auth Bridge directly from the browser with credentials included
-      const res = await fetch("https://saadpie1-deepseek-harness.hf.space/api/auth/provision", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        // CRITICAL: This allows the browser to accept the Set-Cookie header 
-        // from the HF Space domain (dsh_session).
-        credentials: "include", 
-        body: JSON.stringify({ id_token: idToken }),
-      });
-
-      const data = await res.json();
-
-      if (!data.ok) {
-        throw new Error(data.detail || data.error || "Provision failed");
-      }
-
-      // 3. Redirect to the DSH root. The dsh_session cookie is now set.
-      window.location.href = "https://saadpie1-deepseek-harness.hf.space";
-      
+      // Redirect the browser directly to the auth bridge
+      window.location.href = "https://saadpie1-deepseek-harness.hf.space/api/auth/bridge?id_token=" + encodeURIComponent(idToken);
     } catch (error: any) {
       console.error("Provision error:", error);
       alert("Authentication failed: " + error.message);
-    } finally {
       setProvisioning(false);
     }
   }
