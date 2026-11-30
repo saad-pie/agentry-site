@@ -206,7 +206,7 @@ export default function App() {
     try {
       const idToken = await auth.currentUser.getIdToken();
       // Redirect the browser directly to the auth bridge
-      window.location.href = "https://saadpie1-deepseek-harness.hf.space/api/auth/bridge?id_token=" + encodeURIComponent(idToken);
+      window.location.href = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge?id_token=" + encodeURIComponent(idToken);
     } catch (error: any) {
       console.error("Provision error:", error);
       alert("Authentication failed: " + error.message);
@@ -221,7 +221,7 @@ export default function App() {
     setDeletingAccount(true);
     setDeleteError(null);
 
-    // 1. Call POST https://saadpie1-deepseek-harness.hf.space/api/auth/deprovision
+    // 1. Call POST https://saadpie1-qwen-0-8.hf.space/api/auth/deprovision
     // If response ok: true → proceed to step 2
     // If response fails → show error, do NOT delete Firebase account (avoids orphaning DSH data)
     const deprovResult = await deprovisionUser(currentUser);
@@ -1622,7 +1622,7 @@ export default function App() {
                   Delete your account?
                 </h2>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  This will deprovision your user session and history on the DeepSeek Harness (<span className="text-slate-300 font-mono">saadpie1-deepseek-harness.hf.space</span>) and delete your authentication credentials.
+                  This will deprovision your user session and history on the DeepSeek Harness (<span className="text-slate-300 font-mono">saadpie1-qwen-0-8.hf.space</span>) and delete your authentication credentials.
                 </p>
               </div>
 

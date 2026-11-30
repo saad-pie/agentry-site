@@ -96,7 +96,7 @@ export async function logoutUser(): Promise<void> {
 export async function deprovisionUser(user: User): Promise<{ ok: boolean; error?: string }> {
   try {
     const idToken = await user.getIdToken();
-    const res = await fetch('https://saadpie1-deepseek-harness.hf.space/api/auth/deprovision', {
+    const res = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/deprovision', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
