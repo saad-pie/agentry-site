@@ -34,5 +34,7 @@ jobs:
         run: npm run lint
       - name: Check Vercel serverless functions
         run: node --check api/auth/dsh-assertion.js && node --check api/admin/service-grants.js
+      - name: Test admin service-grant endpoint
+        run: node --test test/*.test.mjs
       - name: Build production site
         run: npm run build
