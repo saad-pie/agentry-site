@@ -108,6 +108,10 @@ export default function App() {
       if (result?.user) {
         setCurrentUser(result.user);
       }
+    }).catch((error: any) => {
+      console.error('Error handling Google redirect login:', error);
+      setAuthError(formatAuthError(error?.code || ''));
+      setAuthModalView('login');
     });
 
     // Handle browser popstate
