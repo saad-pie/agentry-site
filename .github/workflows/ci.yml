@@ -32,5 +32,7 @@ jobs:
         run: npm install --no-package-lock
       - name: Typecheck
         run: npm run lint
+      - name: Check Vercel serverless functions
+        run: node --check api/auth/dsh-assertion.js
       - name: Build production site
         run: npm run build
