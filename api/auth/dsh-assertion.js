@@ -47,7 +47,7 @@ function decodeClaims(token, projectId) {
   if (header?.alg !== "RS256" || claims?.aud !== projectId
     || claims?.iss !== "https://securetoken.google.com/" + projectId
     || typeof claims?.sub !== "string" || !claims.sub || claims.sub.length > 128
-    || /[\\u0000-\\u001f\\u007f]/.test(claims.sub)
+    || /[\u0000-\u001f\u007f]/.test(claims.sub)
     || !Number.isSafeInteger(claims.exp) || claims.exp <= now || claims.exp <= claims.iat
     || !Number.isSafeInteger(claims.iat) || claims.iat <= 0 || claims.iat > now + 60
     || !Number.isSafeInteger(claims.auth_time) || claims.auth_time <= 0
