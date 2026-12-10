@@ -1,9 +1,9 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { 
-  getAuth, 
-  GoogleAuthProvider, 
-  signInWithPopup, 
-  signInWithRedirect, 
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
   getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -29,6 +29,11 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+function isMobileBrowser(): boolean {
+  return typeof navigator !== 'undefined'
+    && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
 export function formatAuthError(errorCode: string): string {
   switch (errorCode) {
     case 'auth/invalid-credential':
@@ -44,17 +49,35 @@ export function formatAuthError(errorCode: string): string {
     case 'auth/requires-recent-login':
       return 'For security reasons, deleting your account requires recent authentication. Please sign out and sign in again before retrying.';
     case 'auth/popup-closed-by-user':
-      return 'Sign-in popup was closed before finishing.';
+      return 'The Google sign-in window closed before authentication completed. Please try again.';
     case 'auth/popup-blocked':
-      return 'Popup was blocked by your browser. Redirecting instead...';
+    case 'auth/cancelled-popup-request':
+      return 'Your browser blocked the Google sign-in popup. Please allow redirects and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This website is not authorized for Firebase sign-in. Add try-agentry.vercel.app in Firebase Console → Authentication → Settings → Authorized domains.';
+    case 'auth/operation-not-allowed':
+      return 'Google sign-in is not enabled for this Firebase project. Enable the Google provider in Firebase Console → Authentication → Sign-in method.';
+    case 'auth/invalid-api-key':
+      return 'The Firebase API key is invalid or does not match this project.';
     case 'auth/network-request-failed':
       return 'Network connection failed. Please check your internet connection.';
+    case 'auth/web-storage-unsupported':
+      return 'This browser does not support the storage required for Google sign-in. Open Agentry in your regular browser.';
     default:
-      return 'Authentication failed. Please try again.';
+      return errorCode
+        ? `Google sign-in failed (${errorCode}). Please try again.`
+        : 'Google sign-in failed for an unknown reason. Please try again.';
   }
 }
 
 export async function loginWithGoogle(): Promise<User> {
+  // Mobile browsers and embedded webviews commonly close or suppress OAuth
+  // popups. Use the full-page Firebase redirect flow there instead.
+  if (isMobileBrowser()) {
+    await signInWithRedirect(auth, googleProvider);
+    throw new Error('Redirecting to Google...');
+  }
+
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
@@ -68,12 +91,7 @@ export async function loginWithGoogle(): Promise<User> {
 }
 
 export async function checkRedirectResult() {
-  try {
-    return await getRedirectResult(auth);
-  } catch (err) {
-    console.error('Error handling redirect login:', err);
-    return null;
-  }
+  return await getRedirectResult(auth);
 }
 
 export async function registerWithEmail(email: string, pass: string, name?: string): Promise<User> {
@@ -176,8 +194,7 @@ export async function deleteFirebaseAccount(user: User): Promise<{ ok: boolean; 
     const formatted = formatAuthError(err?.code || '');
     return {
       ok: false,
-      error: formatted !== 'Authentication failed. Please try again.' ? formatted : (err?.message || 'Failed to delete user account.'),
+      error: formatted !== 'Google sign-in failed for an unknown reason. Please try again.' ? formatted : (err?.message || 'Failed to delete user account.'),
     };
   }
 }
-
