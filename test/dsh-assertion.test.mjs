@@ -167,9 +167,9 @@ test("Site carries only validated exact service grants into its signed DSH asser
       json: async () => ({ users: [{ localId: "user-123", emailVerified: true, disabled: false, validSince: "0" }] }),
     });
     const res = response();
-    await handler(request({ id_token: idToken("user-123", { allowed_services: ["calendar.read", "email.send", "calendar.read"] }) }), res);
+    await handler(request({ id_token: idToken("user-123", { allowed_services: ["calendar.read", "user.read", "email.send", "calendar.read"] }) }), res);
     assert.equal(res.statusCode, 200);
     const payload = JSON.parse(Buffer.from(res.body.assertion.split(".")[1], "base64url").toString("utf8"));
-    assert.deepEqual(payload.allowed_services, ["calendar.read", "email.send"]);
+    assert.deepEqual(payload.allowed_services, ["calendar.read", "user.read", "email.send"]);
   });
 });

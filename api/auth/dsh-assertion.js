@@ -94,7 +94,7 @@ export default async function handler(req, res) {
     const allowedServices = claims.allowed_services === undefined ? [] : claims.allowed_services;
     if (!Array.isArray(allowedServices) || allowedServices.length > 64
       || allowedServices.some(service => typeof service !== "string" || !service.trim()
-        || service.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(service) || service.trim() !== service || service === "*")) {
+        || service.length > 128 || /[\u0000-\u001f\u007f]/.test(service) || service.trim() !== service || service === "*")) {
       return send(res, 401, { error: "identity_not_eligible" });
     }
     const normalizedAllowedServices = [...new Set(allowedServices)];
