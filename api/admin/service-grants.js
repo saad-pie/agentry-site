@@ -193,6 +193,8 @@ export default async function handler(req, res) {
     if (error?.message === "not_admin") return send(res, 403, { error: "admin_required" });
     if (error?.message === "request_too_large") return send(res, 413, { error: "request_too_large" });
     if (error?.message === "invalid_admin_identity") return send(res, 401, { error: "invalid_admin_identity" });
-    return send(res, 400, { error: "invalid_grant_request" });
+    if (error?.message === "service_account_auth_failed") return send(res, 503, { error: "admin_grant_service_unavailable" });
+    console.error("[agentry-authz] service grant operation failed", error?.name || "Error", error?.message || "unknown");
+    return send(res, 500, { error: "admin_grant_operation_failed" });
   }
 }
