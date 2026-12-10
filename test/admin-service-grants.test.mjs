@@ -64,11 +64,12 @@ async function withEnvironment(callback) {
 test("admin endpoint preserves existing custom claims and replaces exact service grants", async () => {
   await withEnvironment(async () => {
     let updatedClaims;
+    const adminToken = idToken("admin-uid");
     globalThis.fetch = async (url, options = {}) => {
       const target = String(url);
       const body = options.body instanceof URLSearchParams ? Object.fromEntries(options.body) : JSON.parse(options.body || "{}");
       if (target.startsWith("https://identitytoolkit.googleapis.com/v1/accounts:lookup")
-        && body.idToken === "admin-token") {
+        && body.idToken === adminToken) {
         return { ok: true, json: async () => ({ users: [{ localId: "admin-uid", emailVerified: true, disabled: false, validSince: "0" }] }) };
       }
       if (target === "https://oauth2.googleapis.com/token") {
@@ -92,7 +93,7 @@ test("admin endpoint preserves existing custom claims and replaces exact service
 
     const res = response();
     await handler(request({
-      id_token: "admin-token",
+      id_token: adminToken,
       target_uid: "target-user",
       allowed_services: ["calendar.read", "email.send", "calendar.read"],
     }), res);
@@ -130,7 +131,7 @@ test("non-admin identities and wildcard grants are rejected", async () => {
 
     const invalid = response();
     await handler(request({
-      id_token: "admin-token",
+      id_token: idToken("admin-uid"),
       target_uid: "target-user",
       allowed_services: ["*"],
     }), invalid);
