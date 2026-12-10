@@ -1658,7 +1658,7 @@ export default function App() {
                   Delete your account?
                 </h2>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  This will deprovision your user session and history on the DeepSeek Harness (<span className="text-slate-300 font-mono">saadpie1-qwen-0-8.hf.space</span>) and delete your authentication credentials.
+                  This will revoke your DeepSeek Harness sessions and attempt account deletion. Deletion will be blocked unless DSH confirms that stored user data has also been removed.
                 </p>
               </div>
 
