@@ -135,34 +135,35 @@ export async function logoutUser(): Promise<void> {
 export async function deprovisionUser(user: User): Promise<{ ok: boolean; error?: string }> {
   try {
     const idToken = await user.getIdToken();
+    const assertionResponse = await fetch('/api/auth/dsh-assertion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_token: idToken }),
+    });
+    if (!assertionResponse.ok) {
+      return { ok: false, error: 'Could not authorize DSH deprovisioning. Your Firebase account was not deleted.' };
+    }
+    const { assertion } = await assertionResponse.json();
+    if (typeof assertion !== 'string' || !assertion) {
+      return { ok: false, error: 'Agentry returned an invalid deprovision assertion. Your Firebase account was not deleted.' };
+    }
     const res = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/deprovision', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        id_token: idToken,
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assertion }),
     });
-
-    if (!res.ok) {
-      let errMsg = `Deprovision request failed with HTTP ${res.status}`;
-      try {
-        const data = await res.json();
-        if (data?.error) errMsg = data.error;
-      } catch (_) {}
-      return { ok: false, error: errMsg };
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.ok !== true) {
+      return {
+        ok: false,
+        error: data?.error || 'DSH user-data deletion is not available. Your Firebase account was not deleted.',
+      };
     }
-
-    const data = await res.json();
-    if (data && data.ok === true) {
-      return { ok: true };
-    }
-    return { ok: false, error: data?.error || 'Deprovision service returned a non-OK status.' };
+    return { ok: true };
   } catch (err: any) {
     return {
       ok: false,
-      error: err?.message || 'Network error while contacting the deprovision service.',
+      error: err?.message || 'Network error while contacting the DSH deprovision service.',
     };
   }
 }
