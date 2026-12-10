@@ -158,3 +158,18 @@ test("Site rejects a Firebase ID token revoked after its authentication time", a
     assert.equal(res.body.error, "identity_not_eligible");
   });
 });
+
+
+test("Site carries only validated exact service grants into its signed DSH assertion", async () => {
+  await withEnvironment(async () => {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ users: [{ localId: "user-123", emailVerified: true, disabled: false, validSince: "0" }] }),
+    });
+    const res = response();
+    await handler(request({ id_token: idToken("user-123", { allowed_services: ["calendar.read", "email.send", "calendar.read"] }) }), res);
+    assert.equal(res.statusCode, 200);
+    const payload = JSON.parse(Buffer.from(res.body.assertion.split(".")[1], "base64url").toString("utf8"));
+    assert.deepEqual(payload.allowed_services, ["calendar.read", "email.send"]);
+  });
+});

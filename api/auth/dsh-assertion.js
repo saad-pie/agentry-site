@@ -91,12 +91,21 @@ export default async function handler(req, res) {
       return send(res, 401, { error: "identity_not_eligible" });
     }
 
+    const allowedServices = claims.allowed_services === undefined ? [] : claims.allowed_services;
+    if (!Array.isArray(allowedServices) || allowedServices.length > 64
+      || allowedServices.some(service => typeof service !== "string" || !service.trim()
+        || service.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(service) || service.trim() !== service || service === "*")) {
+      return send(res, 401, { error: "identity_not_eligible" });
+    }
+    const normalizedAllowedServices = [...new Set(allowedServices)];
+
     const now = Math.floor(Date.now() / 1000);
     const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
     const payload = Buffer.from(JSON.stringify({
       iss: SITE_ORIGIN,
       aud: DSH_AUDIENCE,
       sub: claims.sub,
+      allowed_services: normalizedAllowedServices,
       iat: now,
       exp: now + ASSERTION_TTL_SECONDS,
       jti: randomBytes(24).toString("base64url"),
