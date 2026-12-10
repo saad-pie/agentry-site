@@ -205,8 +205,24 @@ export default function App() {
     setProvisioning(true);
     try {
       const idToken = await auth.currentUser.getIdToken();
-      // Redirect the browser directly to the auth bridge
-      window.location.href = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge?id_token=" + encodeURIComponent(idToken);
+
+      // Submit the Firebase token in a top-level POST body, never in the URL.
+      // A top-level navigation lets the DSH origin set its SameSite=Lax,
+      // HttpOnly session cookie without relying on third-party fetch cookies.
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge";
+      form.enctype = "application/x-www-form-urlencoded";
+      form.style.display = "none";
+
+      const tokenField = document.createElement("input");
+      tokenField.type = "hidden";
+      tokenField.name = "id_token";
+      tokenField.value = idToken;
+      form.appendChild(tokenField);
+
+      document.body.appendChild(form);
+      form.submit();
     } catch (error: any) {
       console.error("Provision error:", error);
       alert("Authentication failed: " + error.message);
