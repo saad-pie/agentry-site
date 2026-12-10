@@ -93,12 +93,29 @@ export async function logoutUser(): Promise<void> {
   const user = auth.currentUser;
   if (user) {
     const idToken = await user.getIdToken();
+    let assertionResponse: Response;
+    try {
+      assertionResponse = await fetch('/api/auth/dsh-assertion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+    } catch {
+      throw new Error('Could not reach Agentry to authorize DSH session revocation. You are still signed in.');
+    }
+    if (!assertionResponse.ok) {
+      throw new Error('Could not authorize DSH session revocation. You are still signed in.');
+    }
+    const { assertion } = await assertionResponse.json();
+    if (typeof assertion !== 'string' || !assertion) {
+      throw new Error('Agentry returned an invalid revocation assertion. You are still signed in.');
+    }
     let response: Response;
     try {
       response = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id_token: idToken }),
+        body: JSON.stringify({ assertion }),
       });
     } catch {
       throw new Error('Could not reach DSH to revoke your session. You are still signed in.');

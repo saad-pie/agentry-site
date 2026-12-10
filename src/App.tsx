@@ -205,21 +205,32 @@ export default function App() {
     setProvisioning(true);
     try {
       const idToken = await auth.currentUser.getIdToken();
+      const assertionResponse = await fetch("/api/auth/dsh-assertion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+      if (!assertionResponse.ok) {
+        throw new Error("Could not establish a secure DSH session.");
+      }
+      const { assertion } = await assertionResponse.json();
+      if (typeof assertion !== "string" || !assertion) {
+        throw new Error("The Site returned an invalid DSH handoff.");
+      }
 
-      // Submit the Firebase token in a top-level POST body, never in the URL.
-      // A top-level navigation lets the DSH origin set its SameSite=Lax,
-      // HttpOnly session cookie without relying on third-party fetch cookies.
+      // The short-lived Agentry assertion is sent in a POST body, never a URL.
+      // Top-level navigation lets DSH set its HttpOnly SameSite=Lax cookie.
       const form = document.createElement("form");
       form.method = "POST";
       form.action = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge";
       form.enctype = "application/x-www-form-urlencoded";
       form.style.display = "none";
 
-      const tokenField = document.createElement("input");
-      tokenField.type = "hidden";
-      tokenField.name = "id_token";
-      tokenField.value = idToken;
-      form.appendChild(tokenField);
+      const assertionField = document.createElement("input");
+      assertionField.type = "hidden";
+      assertionField.name = "assertion";
+      assertionField.value = assertion;
+      form.appendChild(assertionField);
 
       document.body.appendChild(form);
       form.submit();
