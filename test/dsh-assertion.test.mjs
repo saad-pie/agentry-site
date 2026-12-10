@@ -136,3 +136,25 @@ test("Site rejects malformed Firebase subjects containing control characters", a
     assert.equal(fetchCalled, false);
   });
 });
+
+
+test("Site rejects a Firebase ID token revoked after its authentication time", async () => {
+  await withEnvironment(async () => {
+    const now = Math.floor(Date.now() / 1000);
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ users: [{
+        localId: "user-123",
+        emailVerified: true,
+        disabled: false,
+        validSince: String(now - 5),
+      }] }),
+    });
+    const res = response();
+    await handler(request({
+      id_token: idToken("user-123", { auth_time: now - 10 }),
+    }), res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.error, "identity_not_eligible");
+  });
+});
