@@ -28,7 +28,7 @@ Example body:
 }
 ```
 
-- The endpoint verifies the admin's ID token against Firebase, including disabled-account, email-verification, and token-revocation checks.
+- The endpoint verifies the admin's ID token against Firebase, including disabled-account, email-verification, and token-revocation checks. It also requires the administrator to have authenticated within the previous 15 minutes before changing grants.
 - It updates only the target user's `allowed_services` custom claim and preserves other custom claims.
 - Grants are exact capability IDs; wildcards are rejected. An empty array revokes all service grants.
 - Each successful change writes an audit entry containing actor UID, target UID, granted capability IDs, and timestamp to the Vercel function log.
