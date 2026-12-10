@@ -175,6 +175,12 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(10_000),
     });
     if (!update.ok) return send(res, 502, { error: "grant_update_failed" });
+    console.info("[agentry-authz] service grants updated", JSON.stringify({
+      actor_uid: adminUid,
+      target_uid: targetUid,
+      allowed_services: [...new Set(requestedServices)],
+      timestamp: new Date().toISOString(),
+    }));
     return send(res, 200, {
       ok: true,
       target_uid: targetUid,
