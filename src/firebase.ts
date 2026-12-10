@@ -90,6 +90,28 @@ export async function loginWithEmail(email: string, pass: string): Promise<User>
 }
 
 export async function logoutUser(): Promise<void> {
+  const user = auth.currentUser;
+  if (user) {
+    const idToken = await user.getIdToken();
+    let response: Response;
+    try {
+      response = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+    } catch {
+      throw new Error('Could not reach DSH to revoke your session. You are still signed in.');
+    }
+    if (!response.ok) {
+      let reason = `HTTP ${response.status}`;
+      try {
+        const payload = await response.json();
+        if (typeof payload?.error === 'string') reason = payload.error;
+      } catch (_) {}
+      throw new Error('Could not safely sign out of DSH: ' + reason + '. You are still signed in.');
+    }
+  }
   await signOut(auth);
 }
 

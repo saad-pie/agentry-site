@@ -232,6 +232,15 @@ export default function App() {
 
   const handleProtectedChatAccess = handleOpenChat;
 
+  async function handleLogout() {
+    try {
+      await logoutUser();
+    } catch (error: any) {
+      console.error("Logout failed:", error);
+      alert(error?.message || "Could not safely sign out. Please try again.");
+    }
+  }
+
   const handleDeleteAccount = async () => {
     if (!currentUser) return;
     setDeletingAccount(true);
@@ -372,7 +381,7 @@ export default function App() {
                       <button
                         onClick={() => {
                           setAccountDropdownOpen(false);
-                          logoutUser();
+                          void handleLogout();
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-300 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer text-left"
                       >
@@ -465,7 +474,7 @@ export default function App() {
                       <span className="text-slate-300 truncate">{currentUser.email}</span>
                     </div>
                     <button 
-                      onClick={() => { logoutUser(); setMobileMenuOpen(false); }}
+                      onClick={() => { void handleLogout(); setMobileMenuOpen(false); }}
                       className="text-slate-400 hover:text-white flex items-center gap-1 font-mono text-xs cursor-pointer px-2 py-1 rounded hover:bg-white/[0.06]"
                     >
                       <LogOut className="w-3.5 h-3.5" />
