@@ -12,7 +12,7 @@ const serviceAccount = {
   private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
 };
 
-function idToken(uid) {
+function idToken(uid, overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "RS256" })).toString("base64url");
   const claims = Buffer.from(JSON.stringify({
@@ -23,6 +23,7 @@ function idToken(uid) {
     exp: now + 3600,
     auth_time: now - 10,
     email_verified: true,
+    ...overrides,
   })).toString("base64url");
   return header + "." + claims + ".test-signature";
 }
