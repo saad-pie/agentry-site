@@ -58,6 +58,9 @@ function firebaseConfig() {
 async function verifyAdmin(idToken, apiKey, projectId, adminUid) {
   const claims = decodeClaims(idToken, projectId);
   if (claims.sub !== adminUid) throw new Error("not_admin");
+  if (Math.floor(Date.now() / 1000) - claims.auth_time > 15 * 60) {
+    throw new Error("admin_reauthentication_required");
+  }
   const response = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(apiKey), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -193,6 +196,7 @@ export default async function handler(req, res) {
     if (error?.message === "not_admin") return send(res, 403, { error: "admin_required" });
     if (error?.message === "request_too_large") return send(res, 413, { error: "request_too_large" });
     if (error?.message === "invalid_admin_identity") return send(res, 401, { error: "invalid_admin_identity" });
+    if (error?.message === "admin_reauthentication_required") return send(res, 401, { error: "admin_reauthentication_required" });
     if (error?.message === "service_account_auth_failed") return send(res, 503, { error: "admin_grant_service_unavailable" });
     console.error("[agentry-authz] service grant operation failed", error?.name || "Error", error?.message || "unknown");
     return send(res, 500, { error: "admin_grant_operation_failed" });

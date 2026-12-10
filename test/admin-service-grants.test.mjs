@@ -139,3 +139,26 @@ test("non-admin identities and wildcard grants are rejected", async () => {
     assert.equal(oauthCalled, false);
   });
 });
+
+
+test("service grants require a recently authenticated administrator", async () => {
+  await withEnvironment(async () => {
+    let lookupCalled = false;
+    globalThis.fetch = async () => {
+      lookupCalled = true;
+      throw new Error("stale admin must be rejected before account lookup");
+    };
+    const staleToken = idToken("admin-uid", {
+      auth_time: Math.floor(Date.now() / 1000) - 16 * 60,
+    });
+    const res = response();
+    await handler(request({
+      id_token: staleToken,
+      target_uid: "target-user",
+      allowed_services: ["calendar.read"],
+    }), res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.error, "admin_reauthentication_required");
+    assert.equal(lookupCalled, false);
+  });
+});
