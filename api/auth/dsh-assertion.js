@@ -47,9 +47,11 @@ function decodeClaims(token, projectId) {
   if (header?.alg !== "RS256" || claims?.aud !== projectId
     || claims?.iss !== "https://securetoken.google.com/" + projectId
     || typeof claims?.sub !== "string" || !claims.sub || claims.sub.length > 128
-    || !Number.isSafeInteger(claims.exp) || claims.exp <= now
-    || !Number.isSafeInteger(claims.iat) || claims.iat > now + 60
-    || !Number.isSafeInteger(claims.auth_time) || claims.auth_time > now + 60
+    || /[\\u0000-\\u001f\\u007f]/.test(claims.sub)
+    || !Number.isSafeInteger(claims.exp) || claims.exp <= now || claims.exp <= claims.iat
+    || !Number.isSafeInteger(claims.iat) || claims.iat <= 0 || claims.iat > now + 60
+    || !Number.isSafeInteger(claims.auth_time) || claims.auth_time <= 0
+    || claims.auth_time > claims.iat || claims.auth_time > now + 60
     || claims.exp - claims.iat > 3900) throw new Error("invalid_token");
   return claims;
 }
