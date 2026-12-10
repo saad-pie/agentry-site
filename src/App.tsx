@@ -214,10 +214,14 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id_token: idToken }),
       });
+      const assertionPayload = await assertionResponse.json().catch(() => ({}));
       if (!assertionResponse.ok) {
-        throw new Error("Could not establish a secure DSH session.");
+        const reason = typeof assertionPayload?.error === "string"
+          ? assertionPayload.error
+          : `HTTP ${assertionResponse.status}`;
+        throw new Error(`Agentry handoff failed: ${reason}.`);
       }
-      const { assertion } = await assertionResponse.json();
+      const { assertion } = assertionPayload;
       if (typeof assertion !== "string" || !assertion) {
         throw new Error("The Site returned an invalid DSH handoff.");
       }

@@ -140,10 +140,14 @@ export async function logoutUser(): Promise<void> {
     }
     if (!response.ok) {
       let reason = `HTTP ${response.status}`;
-      try {
-        const payload = await response.json();
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const payload = await response.json().catch(() => ({}));
         if (typeof payload?.error === 'string') reason = payload.error;
-      } catch (_) {}
+      } else {
+        // Do not surface arbitrary HTML or proxy pages to the user.
+        reason += contentType ? ` (${contentType.split(';')[0]})` : '';
+      }
       throw new Error('Could not safely sign out of DSH: ' + reason + '. You are still signed in.');
     }
   }
