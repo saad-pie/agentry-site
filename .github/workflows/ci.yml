@@ -1,0 +1,40 @@
+name: Agentry Site CI
+
+on:
+  push:
+    branches:
+      - 'fix/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: Typecheck
+        run: npm run lint
+      - name: Check Vercel serverless functions
+        run: node --check api/auth/dsh-assertion.js && node --check api/admin/service-grants.js
+      - name: Test Site assertion and admin service-grant endpoints
+        run: node --test test/*.test.mjs
+      - name: Build production site
+        run: npm run build

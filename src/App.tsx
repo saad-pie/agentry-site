@@ -108,6 +108,10 @@ export default function App() {
       if (result?.user) {
         setCurrentUser(result.user);
       }
+    }).catch((error: any) => {
+      console.error('Error handling Google redirect login:', error);
+      setAuthError(formatAuthError(error?.code || ''));
+      setAuthModalView('login');
     });
 
     // Handle browser popstate
@@ -205,8 +209,39 @@ export default function App() {
     setProvisioning(true);
     try {
       const idToken = await auth.currentUser.getIdToken();
-      // Redirect the browser directly to the auth bridge
-      window.location.href = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge?id_token=" + encodeURIComponent(idToken);
+      const assertionResponse = await fetch("/api/auth/dsh-assertion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+      const assertionPayload = await assertionResponse.json().catch(() => ({}));
+      if (!assertionResponse.ok) {
+        const reason = typeof assertionPayload?.error === "string"
+          ? assertionPayload.error
+          : `HTTP ${assertionResponse.status}`;
+        throw new Error(`Agentry handoff failed: ${reason}.`);
+      }
+      const { assertion } = assertionPayload;
+      if (typeof assertion !== "string" || !assertion) {
+        throw new Error("The Site returned an invalid DSH handoff.");
+      }
+
+      // The short-lived Agentry assertion is sent in a POST body, never a URL.
+      // Top-level navigation lets DSH set its HttpOnly SameSite=Lax cookie.
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge";
+      form.enctype = "application/x-www-form-urlencoded";
+      form.style.display = "none";
+
+      const assertionField = document.createElement("input");
+      assertionField.type = "hidden";
+      assertionField.name = "assertion";
+      assertionField.value = assertion;
+      form.appendChild(assertionField);
+
+      document.body.appendChild(form);
+      form.submit();
     } catch (error: any) {
       console.error("Provision error:", error);
       alert("Authentication failed: " + error.message);
@@ -215,6 +250,15 @@ export default function App() {
   }
 
   const handleProtectedChatAccess = handleOpenChat;
+
+  async function handleLogout() {
+    try {
+      await logoutUser();
+    } catch (error: any) {
+      console.error("Logout failed:", error);
+      alert(error?.message || "Could not safely sign out. Please try again.");
+    }
+  }
 
   const handleDeleteAccount = async () => {
     if (!currentUser) return;
@@ -356,7 +400,7 @@ export default function App() {
                       <button
                         onClick={() => {
                           setAccountDropdownOpen(false);
-                          logoutUser();
+                          void handleLogout();
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-300 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer text-left"
                       >
@@ -449,7 +493,7 @@ export default function App() {
                       <span className="text-slate-300 truncate">{currentUser.email}</span>
                     </div>
                     <button 
-                      onClick={() => { logoutUser(); setMobileMenuOpen(false); }}
+                      onClick={() => { void handleLogout(); setMobileMenuOpen(false); }}
                       className="text-slate-400 hover:text-white flex items-center gap-1 font-mono text-xs cursor-pointer px-2 py-1 rounded hover:bg-white/[0.06]"
                     >
                       <LogOut className="w-3.5 h-3.5" />
@@ -1622,7 +1666,7 @@ export default function App() {
                   Delete your account?
                 </h2>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  This will deprovision your user session and history on the DeepSeek Harness (<span className="text-slate-300 font-mono">saadpie1-qwen-0-8.hf.space</span>) and delete your authentication credentials.
+                  This will revoke your DeepSeek Harness sessions and attempt account deletion. Deletion will be blocked unless DSH confirms that stored user data has also been removed.
                 </p>
               </div>
 
