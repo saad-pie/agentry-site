@@ -34,6 +34,24 @@ function isMobileBrowser(): boolean {
     && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 }
 
+function diagnosticError(prefix: string, response: Response, payload: any, stage: string): Error {
+  const code = typeof payload?.error === 'string' ? payload.error : 'RESPONSE_ERROR_CODE_MISSING';
+  const requestId = typeof payload?.request_id === 'string' ? payload.request_id : response.headers.get('x-request-id');
+  const upstream = Number.isInteger(payload?.upstream_status) ? `, upstream HTTP ${payload.upstream_status}` : '';
+  const upstreamCode = typeof payload?.upstream_code === 'string' ? `, upstream code ${payload.upstream_code}` : '';
+  const request = requestId ? `, request ${requestId}` : '';
+  return new Error(`${prefix} [${stage}] HTTP ${response.status}: ${code}${upstream}${upstreamCode}${request}`);
+}
+
+async function responsePayload(response: Response): Promise<any> {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    return { error: 'NON_JSON_RESPONSE', content_type: contentType.split(';')[0] || 'unknown' };
+  }
+  try { return await response.json(); }
+  catch { return { error: 'RESPONSE_JSON_PARSE_FAILED' }; }
+}
+
 export function formatAuthError(errorCode: string): string {
   switch (errorCode) {
     case 'auth/invalid-credential':
@@ -71,8 +89,6 @@ export function formatAuthError(errorCode: string): string {
 }
 
 export async function loginWithGoogle(): Promise<User> {
-  // Mobile browsers and embedded webviews commonly close or suppress OAuth
-  // popups. Use the full-page Firebase redirect flow there instead.
   if (isMobileBrowser()) {
     await signInWithRedirect(auth, googleProvider);
     throw new Error('Redirecting to Google...');
@@ -110,7 +126,12 @@ export async function loginWithEmail(email: string, pass: string): Promise<User>
 export async function logoutUser(): Promise<void> {
   const user = auth.currentUser;
   if (user) {
-    const idToken = await user.getIdToken();
+    let idToken: string;
+    try { idToken = await user.getIdToken(); }
+    catch (error: any) {
+      throw new Error(`SIGNOUT_ID_TOKEN_FAILED: ${error?.code || error?.name || 'UNKNOWN_ERROR'}`);
+    }
+
     let assertionResponse: Response;
     try {
       assertionResponse = await fetch('/api/auth/dsh-assertion', {
@@ -118,16 +139,25 @@ export async function logoutUser(): Promise<void> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id_token: idToken }),
       });
-    } catch {
-      throw new Error('Could not reach Agentry to authorize DSH session revocation. You are still signed in.');
+    } catch (error: any) {
+      console.error('[signout] assertion request network failure', { code: error?.code, name: error?.name });
+      throw new Error(`AGENTRY_ASSERTION_NETWORK_ERROR: ${error?.name || 'NetworkError'}`);
     }
+    const assertionPayload = await responsePayload(assertionResponse);
     if (!assertionResponse.ok) {
-      throw new Error('Could not authorize DSH session revocation. You are still signed in.');
+      console.error('[signout] assertion issuance failed', {
+        status: assertionResponse.status, error: assertionPayload?.error,
+        stage: assertionPayload?.stage, request_id: assertionPayload?.request_id,
+        upstream_status: assertionPayload?.upstream_status, upstream_code: assertionPayload?.upstream_code,
+      });
+      throw diagnosticError('AGENTRY_ASSERTION_FAILED', assertionResponse, assertionPayload,
+        typeof assertionPayload?.stage === 'string' ? assertionPayload.stage : 'assertion_endpoint');
     }
-    const { assertion } = await assertionResponse.json();
+    const assertion = assertionPayload?.assertion;
     if (typeof assertion !== 'string' || !assertion) {
-      throw new Error('Agentry returned an invalid revocation assertion. You are still signed in.');
+      throw new Error('AGENTRY_ASSERTION_RESPONSE_INVALID: HTTP 200 without a usable assertion');
     }
+
     let response: Response;
     try {
       response = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/logout', {
@@ -135,20 +165,22 @@ export async function logoutUser(): Promise<void> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ assertion }),
       });
-    } catch {
-      throw new Error('Could not reach DSH to revoke your session. You are still signed in.');
+    } catch (error: any) {
+      console.error('[signout] DSH logout network failure', { code: error?.code, name: error?.name });
+      throw new Error(`DSH_LOGOUT_NETWORK_ERROR: ${error?.name || 'NetworkError'}`);
     }
+    const payload = await responsePayload(response);
     if (!response.ok) {
-      let reason = `HTTP ${response.status}`;
-      const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const payload = await response.json().catch(() => ({}));
-        if (typeof payload?.error === 'string') reason = payload.error;
-      } else {
-        // Do not surface arbitrary HTML or proxy pages to the user.
-        reason += contentType ? ` (${contentType.split(';')[0]})` : '';
-      }
-      throw new Error('Could not safely sign out of DSH: ' + reason + '. You are still signed in.');
+      console.error('[signout] DSH logout rejected', {
+        status: response.status, error: payload?.error,
+        stage: payload?.stage, request_id: payload?.request_id,
+        upstream_status: payload?.upstream_status, upstream_code: payload?.upstream_code,
+      });
+      throw diagnosticError('DSH_LOGOUT_FAILED', response, payload,
+        typeof payload?.stage === 'string' ? payload.stage : 'dsh_logout');
+    }
+    if (payload?.ok !== true) {
+      throw new Error('DSH_LOGOUT_RESPONSE_INVALID: successful HTTP response did not confirm revocation');
     }
   }
   await signOut(auth);
@@ -162,30 +194,32 @@ export async function deprovisionUser(user: User): Promise<{ ok: boolean; error?
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id_token: idToken }),
     });
+    const assertionPayload = await responsePayload(assertionResponse);
     if (!assertionResponse.ok) {
-      return { ok: false, error: 'Could not authorize DSH deprovisioning. Your Firebase account was not deleted.' };
+      return { ok: false, error: diagnosticError('AGENTRY_ASSERTION_FAILED', assertionResponse, assertionPayload,
+        typeof assertionPayload?.stage === 'string' ? assertionPayload.stage : 'assertion_endpoint').message };
     }
-    const { assertion } = await assertionResponse.json();
+    const assertion = assertionPayload?.assertion;
     if (typeof assertion !== 'string' || !assertion) {
-      return { ok: false, error: 'Agentry returned an invalid deprovision assertion. Your Firebase account was not deleted.' };
+      return { ok: false, error: 'AGENTRY_ASSERTION_RESPONSE_INVALID: no assertion was returned.' };
     }
     const res = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/deprovision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ assertion }),
     });
-    const data = await res.json().catch(() => ({}));
+    const data = await responsePayload(res);
     if (!res.ok || data?.ok !== true) {
       return {
         ok: false,
-        error: data?.error || 'DSH user-data deletion is not available. Your Firebase account was not deleted.',
+        error: diagnosticError('DSH_DEPROVISION_FAILED', res, data, 'dsh_deprovision').message,
       };
     }
     return { ok: true };
   } catch (err: any) {
     return {
       ok: false,
-      error: err?.message || 'Network error while contacting the DSH deprovision service.',
+      error: err?.message || `NETWORK_ERROR: ${err?.name || 'UnknownError'}`,
     };
   }
 }
