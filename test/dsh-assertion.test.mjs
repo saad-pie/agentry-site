@@ -122,7 +122,7 @@ test("Site rejects disabled, unverified, and revoked Firebase identities", async
     const res = response();
     await handler(request({ id_token: idToken() }), res);
     assert.equal(res.statusCode, 401);
-    assert.equal(res.body.error, "identity_not_eligible");
+    assert.equal(res.body.error, "IDENTITY_NOT_ELIGIBLE");
   });
 });
 
@@ -132,7 +132,8 @@ test("Site rejects malformed Firebase subjects containing control characters", a
     globalThis.fetch = async () => { fetchCalled = true; throw new Error("must not call Firebase"); };
     const res = response();
     await handler(request({ id_token: idToken("bad\u0000uid") }), res);
-    assert.equal(res.statusCode, 400);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.error, "IDENTITY_TOKEN_INVALID");
     assert.equal(fetchCalled, false);
   });
 });
@@ -155,7 +156,7 @@ test("Site rejects a Firebase ID token revoked after its authentication time", a
       id_token: idToken("user-123", { auth_time: now - 10 }),
     }), res);
     assert.equal(res.statusCode, 401);
-    assert.equal(res.body.error, "identity_not_eligible");
+    assert.equal(res.body.error, "IDENTITY_NOT_ELIGIBLE");
   });
 });
 
@@ -171,5 +172,38 @@ test("Site carries only validated exact service grants into its signed DSH asser
     assert.equal(res.statusCode, 200);
     const payload = JSON.parse(Buffer.from(res.body.assertion.split(".")[1], "base64url").toString("utf8"));
     assert.deepEqual(payload.allowed_services, ["calendar.read", "user.read", "email.send"]);
+  });
+});
+
+
+test("Site reports Firebase upstream configuration errors with a request ID", async () => {
+  await withEnvironment(async () => {
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: { message: "API_KEY_INVALID" } }),
+    });
+    const res = response();
+    await handler(request({ id_token: idToken() }), res);
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.body.error, "IDENTITY_PROVIDER_CONFIG_INVALID");
+    assert.equal(res.body.stage, "firebase_account_lookup");
+    assert.equal(res.body.upstream_status, 403);
+    assert.equal(res.body.upstream_code, "API_KEY_INVALID");
+    assert.ok(res.body.request_id);
+  });
+});
+
+test("Site distinguishes Firebase lookup timeouts from rejected identities", async () => {
+  await withEnvironment(async () => {
+    const timeout = new Error("timeout");
+    timeout.name = "TimeoutError";
+    globalThis.fetch = async () => { throw timeout; };
+    const res = response();
+    await handler(request({ id_token: idToken() }), res);
+    assert.equal(res.statusCode, 504);
+    assert.equal(res.body.error, "IDENTITY_PROVIDER_TIMEOUT");
+    assert.equal(res.body.stage, "firebase_account_lookup");
+    assert.ok(res.body.request_id);
   });
 });
