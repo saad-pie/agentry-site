@@ -8,6 +8,8 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
+  sendEmailVerification,
+  reload,
   signOut,
   deleteUser,
   onAuthStateChanged,
@@ -116,6 +118,16 @@ export async function registerWithEmail(email: string, pass: string, name?: stri
     await updateProfile(cred.user, { displayName: name });
   }
   return cred.user;
+}
+
+export async function sendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user);
+}
+
+export async function refreshEmailVerification(user: User): Promise<boolean> {
+  await reload(user);
+  await user.getIdToken(true);
+  return user.emailVerified;
 }
 
 export async function loginWithEmail(email: string, pass: string): Promise<User> {
