@@ -43,7 +43,9 @@ import {
   auth, 
   loginWithGoogle, 
   loginWithEmail, 
-  registerWithEmail, 
+  registerWithEmail,
+  sendVerificationEmail,
+  refreshEmailVerification,
   logoutUser, 
   deprovisionUser,
   deleteFirebaseAccount,
@@ -149,6 +151,8 @@ export default function App() {
   };
 
   const closeAuthModal = () => {
+    setVerificationPending(false);
+    setVerificationNotice(null);
     setAuthModalView(null);
     setAuthError(null);
     if (currentPath === '/login' || currentPath === '/signup') {
@@ -1711,6 +1715,7 @@ export default function App() {
                   </span>
                 )}
               </div>
+              </>}
             </motion.div>
           </div>
         )}
