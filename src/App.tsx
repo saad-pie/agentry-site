@@ -69,7 +69,8 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState('');
   const [authName, setAuthName] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);\n  const [verificationPending, setVerificationPending] = useState(false);\n  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [verificationPending, setVerificationPending] = useState(false);\n  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
 
   // Terminal copy state
   const [copiedLog, setCopiedLog] = useState(false);
