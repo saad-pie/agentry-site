@@ -207,3 +207,42 @@ test("Site distinguishes Firebase lookup timeouts from rejected identities", asy
     assert.ok(res.body.request_id);
   });
 });
+
+
+test("Site rejects a password identity whose Firebase account email is unverified", async () => {
+  await withEnvironment(async () => {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ users: [{
+        localId: "user-123",
+        emailVerified: false,
+        disabled: false,
+        validSince: "0",
+      }] }),
+    });
+    const res = response();
+    await handler(request({ id_token: idToken() }), res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.error, "IDENTITY_NOT_ELIGIBLE");
+    assert.equal(res.body.stage, "identity_eligibility");
+  });
+});
+
+test("Site rejects an ID token without the verified-email claim", async () => {
+  await withEnvironment(async () => {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ users: [{
+        localId: "user-123",
+        emailVerified: true,
+        disabled: false,
+        validSince: "0",
+      }] }),
+    });
+    const res = response();
+    await handler(request({ id_token: idToken("user-123", { email_verified: false }) }), res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.error, "IDENTITY_NOT_ELIGIBLE");
+    assert.equal(res.body.stage, "identity_eligibility");
+  });
+});

@@ -43,7 +43,9 @@ import {
   auth, 
   loginWithGoogle, 
   loginWithEmail, 
-  registerWithEmail, 
+  registerWithEmail,
+  sendVerificationEmail,
+  refreshEmailVerification,
   logoutUser, 
   deprovisionUser,
   deleteFirebaseAccount,
@@ -62,12 +64,13 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Auth modal states
-  const [authModalView, setAuthModalView] = useState<'login' | 'signup' | null>(null);
+  const [authModalView, setAuthModalView] = useState<'login' | 'signup' | 'verification' | null>(null);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authName, setAuthName] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [verificationPending, setVerificationPending] = useState(false);\n  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
 
   // Terminal copy state
   const [copiedLog, setCopiedLog] = useState(false);
@@ -149,6 +152,8 @@ export default function App() {
   };
 
   const closeAuthModal = () => {
+    setVerificationPending(false);
+    setVerificationNotice(null);
     setAuthModalView(null);
     setAuthError(null);
     if (currentPath === '/login' || currentPath === '/signup') {
@@ -185,11 +190,27 @@ export default function App() {
       if (authModalView === 'signup') {
         const user = await registerWithEmail(authEmail, authPassword, authName);
         setCurrentUser(user);
+        setVerificationPending(true);
+        setAuthModalView('verification');
+        setVerificationNotice('Your account was created. Check your inbox for the verification link before opening Chat.');
+        try {
+          await sendVerificationEmail(user);
+          setVerificationNotice('A verification link has been sent to your email address. Open it, then return here and select “I have verified”.');
+        } catch (verificationError: any) {
+          console.error('Verification email delivery failed:', verificationError);
+          setVerificationNotice('Your account was created, but Firebase could not send the verification email. Use Resend verification below.');
+        }
       } else {
         const user = await loginWithEmail(authEmail, authPassword);
         setCurrentUser(user);
+        if (!user.emailVerified) {
+          setVerificationPending(true);
+          setAuthModalView('verification');
+          setVerificationNotice('This email address is not verified yet. Verify it to access Chat.');
+        } else {
+          closeAuthModal();
+        }
       }
-      closeAuthModal();
       setAuthEmail('');
       setAuthPassword('');
       setAuthName('');
@@ -208,7 +229,16 @@ export default function App() {
 
     setProvisioning(true);
     try {
-      const idToken = await auth.currentUser.getIdToken();
+      await auth.currentUser.reload();
+      if (!auth.currentUser.emailVerified) {
+        setCurrentUser(auth.currentUser);
+        setVerificationPending(true);
+        setAuthModalView('verification');
+        setVerificationNotice('Verify your email address before opening Chat. Check your inbox or resend the verification link.');
+        setProvisioning(false);
+        return;
+      }
+      const idToken = await auth.currentUser.getIdToken(true);
       const assertionResponse = await fetch("/api/auth/dsh-assertion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -248,6 +278,43 @@ export default function App() {
       setProvisioning(false);
     }
   }
+
+  const handleResendVerification = async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      setVerificationNotice('Your session expired. Please sign in again to request a verification email.');
+      return;
+    }
+    try {
+      await sendVerificationEmail(user);
+      setVerificationNotice('Verification email sent. Check your inbox and spam folder.');
+    } catch (error: any) {
+      console.error('Verification resend failed:', error);
+      setVerificationNotice(`Could not send verification email (${error?.code || 'UNKNOWN_ERROR'}). Please try again later.`);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      setVerificationNotice('Your session expired. Please sign in again.');
+      return;
+    }
+    try {
+      const verified = await refreshEmailVerification(user);
+      setCurrentUser(user);
+      if (verified) {
+        setVerificationPending(false);
+        setVerificationNotice(null);
+        closeAuthModal();
+      } else {
+        setVerificationNotice('Firebase still reports this email as unverified. Open the link in your inbox, then try again.');
+      }
+    } catch (error: any) {
+      console.error('Verification status refresh failed:', error);
+      setVerificationNotice(`Could not refresh verification status (${error?.code || 'UNKNOWN_ERROR'}). Please try again.`);
+    }
+  };
 
   const handleProtectedChatAccess = handleOpenChat;
 
@@ -550,6 +617,7 @@ export default function App() {
                   <span>Launch DeepSeek Harness</span>
                   <ExternalLink className="w-4 h-4" />
                 </button>
+              </>}
               </div>
             </motion.div>
           )}
@@ -1489,7 +1557,7 @@ export default function App() {
                   <span>SECURE ACCESS</span>
                 </div>
                 <h2 className="text-2xl font-bold text-white tracking-tight">
-                  {authModalView === 'signup' ? 'Create your Agentry account' : 'Sign in to Agentry'}
+                  {verificationPending ? 'Verify your email' : authModalView === 'signup' ? 'Create your Agentry account' : 'Sign in to Agentry'}
                 </h2>
                 <p className="text-xs text-slate-400">
                   {authModalView === 'signup' 
@@ -1506,6 +1574,7 @@ export default function App() {
                 </div>
               )}
 
+              {!verificationPending && <>
               {/* Google OAuth Button */}
               <button
                 onClick={handleGoogleLogin}
@@ -1602,6 +1671,25 @@ export default function App() {
                 </button>
               </form>
 
+              </>}
+              {verificationPending && (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-sm text-slate-200">
+                    <p>{currentUser?.email}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-300">{verificationNotice}</p>
+                  </div>
+                  <button type="button" onClick={handleResendVerification} className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200 hover:bg-white/10">
+                    Resend verification email
+                  </button>
+                  <button type="button" onClick={handleRefreshVerification} className="w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400">
+                    I have verified — check again
+                  </button>
+                  <button type="button" onClick={() => { setVerificationPending(false); setVerificationNotice(null); setAuthModalView('login'); }} className="w-full px-4 py-2 text-xs text-slate-400 hover:text-white">
+                    Back to sign in
+                  </button>
+                </div>
+              )}
+              {!verificationPending && <>
               {/* Switch View */}
               <div className="mt-5 text-center text-xs text-slate-400">
                 {authModalView === 'signup' ? (
@@ -1628,6 +1716,7 @@ export default function App() {
                   </span>
                 )}
               </div>
+              </>}
             </motion.div>
           </div>
         )}
