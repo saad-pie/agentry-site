@@ -1,12 +1,16 @@
 {
   "rewrites": [
     {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/signup",
+      "destination": "/index.html"
+    },
+    {
       "source": "/__/auth/:path*",
       "destination": "https://notional-tooling-6q7jp.firebaseapp.com/__/auth/:path*"
     }
-  ],
-  "redirects": [],
-  "headers": [],
-  "cleanUrls": false,
-  "trailingSlash": false
+  ]
 }
