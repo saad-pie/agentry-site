@@ -618,7 +618,6 @@ export default function App() {
                   <span>Launch DeepSeek Harness</span>
                   <ExternalLink className="w-4 h-4" />
                 </button>
-              </>}
               </div>
             </motion.div>
           )}
