@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "steveai-f4a56"
+  },
+  "targets": {
+    "steveai-f4a56": {
+      "hosting": {
+        "agentry": [
+          "agentry"
+        ]
+      }
+    }
+  }
+}
