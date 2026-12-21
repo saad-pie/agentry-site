@@ -43,13 +43,12 @@ function response() {
 }
 
 async function withEnvironment(callback) {
-  const names = ["AGENTRY_DSH_ASSERTION_SECRET", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "AGENTRY_SITE_ORIGIN"];
+  const names = ["AGENTRY_DSH_ASSERTION_SECRET", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID"];
   const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
   const previousFetch = globalThis.fetch;
   process.env.AGENTRY_DSH_ASSERTION_SECRET = secret;
   process.env.FIREBASE_API_KEY = "test-api-key";
   process.env.FIREBASE_PROJECT_ID = firebase.projectId;
-  process.env.AGENTRY_SITE_ORIGIN = "https://agentry.web.app";
   try { await callback(); }
   finally {
     for (const name of names) {
