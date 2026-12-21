@@ -74,7 +74,7 @@ export function formatAuthError(errorCode: string): string {
     case 'auth/cancelled-popup-request':
       return 'Your browser blocked the Google sign-in popup. Please allow redirects and try again.';
     case 'auth/unauthorized-domain':
-      return 'This website is not authorized for Firebase sign-in. Add try-agentry.vercel.app in Firebase Console → Authentication → Settings → Authorized domains.';
+      return 'This website is not authorized for Firebase sign-in. Add the current website domain in Firebase Console → Authentication → Settings → Authorized domains.';
     case 'auth/operation-not-allowed':
       return 'Google sign-in is not enabled for this Firebase project. Enable the Google provider in Firebase Console → Authentication → Sign-in method.';
     case 'auth/invalid-api-key':
