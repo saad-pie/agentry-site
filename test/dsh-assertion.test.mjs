@@ -23,7 +23,7 @@ function idToken(uid = "user-123", overrides = {}) {
   return header + "." + claims + ".test-signature";
 }
 
-function request(body, origin = "https://try-agentry.vercel.app") {
+function request(body, origin = "https://agentry.web.app") {
   return {
     method: "POST",
     headers: { origin },
@@ -38,16 +38,18 @@ function response() {
     setHeader(name, value) { this.headers[name] = value; },
     status(code) { this.statusCode = code; return this; },
     json(value) { this.body = value; return this; },
+    end(value) { this.ended = value; return this; },
   };
 }
 
 async function withEnvironment(callback) {
-  const names = ["AGENTRY_DSH_ASSERTION_SECRET", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID"];
+  const names = ["AGENTRY_DSH_ASSERTION_SECRET", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "AGENTRY_SITE_ORIGIN"];
   const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
   const previousFetch = globalThis.fetch;
   process.env.AGENTRY_DSH_ASSERTION_SECRET = secret;
   process.env.FIREBASE_API_KEY = "test-api-key";
   process.env.FIREBASE_PROJECT_ID = firebase.projectId;
+  process.env.AGENTRY_SITE_ORIGIN = "https://agentry.web.app";
   try { await callback(); }
   finally {
     for (const name of names) {
@@ -81,6 +83,7 @@ test("Site issues a short-lived signed DSH assertion only after Firebase account
     assert.equal(res.statusCode, 200);
     assert.equal(lookupBody.idToken, token);
     assert.equal(res.headers["Cache-Control"], "no-store, max-age=0");
+    assert.equal(res.headers["Access-Control-Allow-Origin"], "https://agentry.web.app");
 
     const [headerPart, payloadPart, signature] = res.body.assertion.split(".");
     const header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8"));
@@ -89,7 +92,7 @@ test("Site issues a short-lived signed DSH assertion only after Firebase account
       .update(headerPart + "." + payloadPart).digest("base64url");
     assert.deepEqual(header, { alg: "HS256", typ: "JWT" });
     assert.equal(signature, expected);
-    assert.equal(claims.iss, "https://try-agentry.vercel.app");
+    assert.equal(claims.iss, "https://agentry.web.app");
     assert.equal(claims.aud, "agentry-dsh");
     assert.equal(claims.sub, "user-123");
     assert.equal(claims.exp - claims.iat, 60);
@@ -246,3 +249,20 @@ test("Site rejects an ID token without the verified-email claim", async () => {
     assert.equal(res.body.stage, "identity_eligibility");
   });
 });
+
+test("Site answers CORS preflight only for the production Agentry origin", async () => {
+  await withEnvironment(async () => {
+    const allowed = response();
+    await handler({ method: "OPTIONS", headers: { origin: "https://agentry.web.app" } }, allowed);
+    assert.equal(allowed.statusCode, 204);
+    assert.equal(allowed.headers["Access-Control-Allow-Origin"], "https://agentry.web.app");
+    assert.equal(allowed.headers["Access-Control-Allow-Methods"], "POST, OPTIONS");
+    assert.equal(allowed.headers["Access-Control-Allow-Headers"], "Content-Type");
+
+    const rejected = response();
+    await handler({ method: "OPTIONS", headers: { origin: "https://attacker.example" } }, rejected);
+    assert.equal(rejected.statusCode, 403);
+    assert.equal(rejected.headers["Access-Control-Allow-Origin"], undefined);
+  });
+});
+
