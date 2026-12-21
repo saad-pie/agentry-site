@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SITE_ORIGIN = process.env.AGENTRY_SITE_ORIGIN || "https://agentry.web.app";
+const SITE_ORIGIN = "https://agentry.web.app";
 const DSH_AUDIENCE = "agentry-dsh";
 const ASSERTION_TTL_SECONDS = 60;
 const MAX_BODY_BYTES = 16 * 1024;
