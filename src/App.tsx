@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { 
   auth, 
+  agentryAuthApiUrl,
   loginWithGoogle, 
   loginWithEmail, 
   registerWithEmail,
@@ -240,7 +241,7 @@ export default function App() {
         return;
       }
       const idToken = await auth.currentUser.getIdToken(true);
-      const assertionResponse = await fetch("/api/auth/dsh-assertion", {
+      const assertionResponse = await fetch(agentryAuthApiUrl("/api/auth/dsh-assertion"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id_token: idToken }),

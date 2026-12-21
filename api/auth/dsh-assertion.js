@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SITE_ORIGIN = "https://try-agentry.vercel.app";
+const SITE_ORIGIN = "https://agentry.web.app";
 const DSH_AUDIENCE = "agentry-dsh";
 const ASSERTION_TTL_SECONDS = 60;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -33,12 +33,29 @@ function firebaseConfig() {
   };
 }
 
-function send(res, status, body) {
+function send(res, status, body, origin) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Vary", "Origin");
+  if (origin === SITE_ORIGIN) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
   return res.status(status).json(body);
+}
+
+function handlePreflight(res, origin) {
+  if (origin !== SITE_ORIGIN) {
+    return send(res, 403, { error: "ORIGIN_NOT_ALLOWED", stage: "origin_check" }, origin);
+  }
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Max-Age", "600");
+  return res.status(204).end();
 }
 
 async function readBody(req) {
@@ -97,18 +114,22 @@ function safeFirebaseErrorCode(payload) {
 export default async function handler(req, res) {
   const requestId = randomUUID();
   res.setHeader("X-Request-Id", requestId);
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return send(res, 405, { error: "METHOD_NOT_ALLOWED", stage: "request", request_id: requestId });
+  const origin = req.headers.origin;
+  if (req.method === "OPTIONS") {
+    return handlePreflight(res, origin);
   }
-  if (req.headers.origin !== SITE_ORIGIN) {
-    return send(res, 403, { error: "ORIGIN_NOT_ALLOWED", stage: "origin_check", request_id: requestId });
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST, OPTIONS");
+    return send(res, 405, { error: "METHOD_NOT_ALLOWED", stage: "request", request_id: requestId }, origin);
+  }
+  if (origin !== SITE_ORIGIN) {
+    return send(res, 403, { error: "ORIGIN_NOT_ALLOWED", stage: "origin_check", request_id: requestId }, origin);
   }
 
   const secretText = process.env.AGENTRY_DSH_ASSERTION_SECRET || "";
   const secret = Buffer.from(secretText, "base64");
   if (secret.length !== 32 || secret.toString("base64") !== secretText) {
-    return send(res, 503, { error: "ASSERTION_SIGNING_NOT_CONFIGURED", stage: "signing_config", request_id: requestId });
+    return send(res, 503, { error: "ASSERTION_SIGNING_NOT_CONFIGURED", stage: "signing_config", request_id: requestId }, origin);
   }
 
   let stage = "request_body";
@@ -196,7 +217,7 @@ export default async function handler(req, res) {
     })).toString("base64url");
     const unsigned = header + "." + payload;
     const signature = createHmac("sha256", secret).update(unsigned).digest("base64url");
-    return send(res, 200, { assertion: unsigned + "." + signature, expires_in: ASSERTION_TTL_SECONDS });
+    return send(res, 200, { assertion: unsigned + "." + signature, expires_in: ASSERTION_TTL_SECONDS }, origin);
   } catch (error) {
     const known = error instanceof DiagnosticError;
     const status = known ? error.status : 500;
@@ -215,6 +236,6 @@ export default async function handler(req, res) {
       ...(known && error.upstreamCode ? { upstream_code: error.upstreamCode } : {}),
       error_name: error?.name || "Error",
     });
-    return send(res, status, details);
+    return send(res, status, details, origin);
   }
 }

@@ -28,6 +28,11 @@ const firebaseConfig = {
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+
+export const AGENTRY_AUTH_API_BASE_URL = import.meta.env.VITE_AGENTRY_AUTH_API_BASE_URL || 'https://try-agentry.vercel.app';
+export function agentryAuthApiUrl(path: string): string {
+  return new URL(path, AGENTRY_AUTH_API_BASE_URL).toString();
+}
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -146,7 +151,7 @@ export async function logoutUser(): Promise<void> {
 
     let assertionResponse: Response;
     try {
-      assertionResponse = await fetch('/api/auth/dsh-assertion', {
+      assertionResponse = await fetch(agentryAuthApiUrl('/api/auth/dsh-assertion'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id_token: idToken }),
@@ -201,7 +206,7 @@ export async function logoutUser(): Promise<void> {
 export async function deprovisionUser(user: User): Promise<{ ok: boolean; error?: string }> {
   try {
     const idToken = await user.getIdToken();
-    const assertionResponse = await fetch('/api/auth/dsh-assertion', {
+    const assertionResponse = await fetch(agentryAuthApiUrl('/api/auth/dsh-assertion'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id_token: idToken }),
