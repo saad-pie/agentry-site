@@ -65,7 +65,7 @@ test("proxies WebSocket upgrades and rewrites the upstream Origin",async t=>{
     seen={path:req.url,origin:req.headers.origin,upgrade:req.headers.upgrade,connection:req.headers.connection};
     const key=req.headers["sec-websocket-key"];
     const accept=createHash("sha1").update(key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
-    socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: "+accept+"\\r\\n\\r\\n");
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n");
   });
   const up=await listen(upstream);
   const proxy=createProxyServer({upstreamOrigin:`http://127.0.0.1:${up}`,publicOrigin:SITE});
@@ -83,13 +83,13 @@ test("proxies WebSocket upgrades and rewrites the upstream Origin",async t=>{
     `Origin: http://127.0.0.1:${pp}`,
     "",
     "",
-  ].join("\\r\\n"));
+  ].join("\r\n"));
   const response=await new Promise((resolve,reject)=>{
     let data="";
     const timeout=setTimeout(()=>reject(new Error("websocket handshake timed out")),3000);
     client.on("data",chunk=>{
       data+=chunk.toString("latin1");
-      if(data.includes("\\r\\n\\r\\n")){clearTimeout(timeout);resolve(data);}
+      if(data.includes("\r\n\r\n")){clearTimeout(timeout);resolve(data);}
     });
     client.on("error",reject);
   });
