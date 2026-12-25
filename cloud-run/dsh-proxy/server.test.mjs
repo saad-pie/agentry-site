@@ -97,7 +97,7 @@ test("proxies WebSocket upgrades and rewrites the upstream Origin",async t=>{
   assert.equal(seen.path,"/rpc?transport=websocket");
   assert.equal(seen.origin,`http://127.0.0.1:${up}`);
   assert.equal(seen.upgrade,"websocket");
-  assert.match(seen.connection,/Upgrade/i);
+  assert.ok(/Upgrade/i.test(seen.connection));
   client.destroy();
 });
 
