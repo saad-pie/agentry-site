@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/workspace",
+      "destination": "/index.html"
+    },
+    {
       "source": "/login",
       "destination": "/index.html"
     },
