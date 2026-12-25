@@ -160,8 +160,10 @@ export default function App() {
     setAuthModalView(null);
     setAuthError(null);
     if (currentPath === '/login' || currentPath === '/signup') {
-      window.history.pushState({}, '', '/');
-      setCurrentPath('/');
+      const requestedReturnPath = new URLSearchParams(window.location.search).get('next');
+      const destination = requestedReturnPath === WORKSPACE_PATH ? WORKSPACE_PATH : '/';
+      window.history.pushState({}, '', destination);
+      setCurrentPath(destination);
     }
   };
 
@@ -226,7 +228,7 @@ export default function App() {
 
   async function handleOpenChat() {
     if (!auth.currentUser) {
-      window.location.href = "/login";
+      window.location.href = `/login?next=${encodeURIComponent(WORKSPACE_PATH)}`;
       return;
     }
 
@@ -234,11 +236,7 @@ export default function App() {
     try {
       await auth.currentUser.reload();
       if (!auth.currentUser.emailVerified) {
-        setCurrentUser(auth.currentUser);
-        setVerificationPending(true);
-        setAuthModalView('verification');
-        setVerificationNotice('Verify your email address before opening Chat. Check your inbox or resend the verification link.');
-        setProvisioning(false);
+        window.location.href = `/login?next=${encodeURIComponent(WORKSPACE_PATH)}`;
         return;
       }
       const idToken = await auth.currentUser.getIdToken(true);
@@ -379,35 +377,40 @@ export default function App() {
 
   if (currentPath === WORKSPACE_PATH) {
     return (
-      <div className="h-[100dvh] min-h-[480px] flex flex-col overflow-hidden bg-[#06080d] text-slate-100">
-        <header className="h-14 shrink-0 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#06080d]/95 px-4 sm:px-6">
+      <div className="min-h-[100dvh] flex flex-col bg-[#06080d] text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+        <header className="h-16 shrink-0 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#06080d]/95 px-4 sm:px-8">
           <a href="/" className="flex items-center gap-2.5 min-w-0 hover:opacity-90 transition-opacity">
             <span className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
               <GitBranch className="w-4 h-4" />
             </span>
             <span className="font-mono font-bold tracking-tight text-white">agentry</span>
-            <span className="hidden sm:inline text-xs text-slate-500">/ workspace preview</span>
+            <span className="hidden sm:inline text-xs text-slate-500">/ workspace</span>
           </a>
-          <a
-            href={DSH_WORKSPACE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors"
-          >
-            <span className="hidden sm:inline">Open standalone</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          <a href="/" className="text-xs text-slate-400 hover:text-white transition-colors">Back to Agentry</a>
         </header>
-        <main className="min-h-0 flex-1 bg-[#06080d]">
-          <iframe
-            title="Agentry workspace preview"
-            src={DSH_WORKSPACE_URL}
-            className="block h-full w-full border-0 bg-[#06080d]"
-            allow="clipboard-read; clipboard-write; fullscreen; microphone"
-            allowFullScreen
-            loading="eager"
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
+        <main className="flex-1 flex items-center justify-center px-5 py-16">
+          <section className="w-full max-w-xl rounded-2xl border border-white/[0.09] bg-white/[0.025] p-7 sm:p-10 shadow-2xl shadow-emerald-950/10">
+            <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
+              <GitBranch className="h-6 w-6" />
+            </div>
+            <p className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-emerald-400">Agentry workspace</p>
+            <h1 className="mb-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Your workspace starts here.</h1>
+            <p className="mb-7 text-sm leading-7 text-slate-400 sm:text-base">
+              Continue through Agentry's secure sign-in handoff to open your workspace. Your session is established on the workspace host so its security and authentication controls remain intact.
+            </p>
+            <button
+              type="button"
+              onClick={handleOpenChat}
+              disabled={authLoading || provisioning}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-semibold text-[#04110c] transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {provisioning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+              {authLoading ? 'Checking your session…' : provisioning ? 'Opening secure workspace…' : currentUser ? 'Continue to workspace' : 'Sign in and continue'}
+            </button>
+            <p className="mt-5 text-center text-xs leading-6 text-slate-500">
+              The workspace opens in its secure first-party session. This keeps authentication working without weakening browser or server security.
+            </p>
+          </section>
         </main>
       </div>
     );

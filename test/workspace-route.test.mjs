@@ -11,11 +11,11 @@ test("workspace route is mounted at the Agentry-owned path", () => {
   assert.match(app, /currentPath === WORKSPACE_PATH/);
 });
 
-test("workspace route embeds the existing DSH runtime with a standalone fallback", () => {
+test("workspace route uses the secure top-level Agentry handoff instead of an iframe", () => {
   assert.equal(DSH_WORKSPACE_URL, "https://saadpie1-qwen-0-8.hf.space");
-  assert.match(app, /title="Agentry workspace preview"/);
-  assert.match(app, /src={DSH_WORKSPACE_URL}/);
-  assert.match(app, /href={DSH_WORKSPACE_URL}[\s\S]*target="_blank"[\s\S]*rel="noopener noreferrer"/);
+  assert.match(app, /Your workspace starts here\./);
+  assert.match(app, /onClick={handleOpenChat}/);
+  assert.doesNotMatch(app, /<iframe[\s\S]*DSH_WORKSPACE_URL/);
 });
 
 test("existing top-level DSH authentication bridge remains unchanged", () => {
@@ -30,4 +30,9 @@ test("Firebase Hosting serves the Agentry SPA for direct workspace URLs", () => 
     hosting.rewrites.some((rewrite) => rewrite.source === "**" && rewrite.destination === "/index.html"),
     "Firebase catch-all must route /workspace to the React application"
   );
+});
+
+test("workspace sign-in returns to the requested workspace path", () => {
+  assert.match(app, /next=\$\{encodeURIComponent\(WORKSPACE_PATH\)\}/);
+  assert.match(app, /requestedReturnPath === WORKSPACE_PATH/);
 });
