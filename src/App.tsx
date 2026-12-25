@@ -54,7 +54,7 @@ import {
   checkRedirectResult
 } from './firebase';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { DSH_WORKSPACE_URL, WORKSPACE_PATH } from './workspace-config';
+import { WORKSPACE_PATH } from './workspace-config';
 
 // Generated Assets
 import heroGraphImg from './assets/images/agentry_graph_hero_1791725799479.jpg';
@@ -377,8 +377,8 @@ export default function App() {
 
   if (currentPath === WORKSPACE_PATH) {
     return (
-      <div className="min-h-[100dvh] flex flex-col bg-[#06080d] text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
-        <header className="h-16 shrink-0 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#06080d]/95 px-4 sm:px-8">
+      <div className="min-h-[100dvh] flex flex-col bg-[#06080d] text-slate-100">
+        <header className="h-14 shrink-0 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#06080d] px-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5 min-w-0 hover:opacity-90 transition-opacity">
             <span className="w-8 h-8 shrink-0 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
               <GitBranch className="w-4 h-4" />
@@ -388,29 +388,14 @@ export default function App() {
           </a>
           <a href="/" className="text-xs text-slate-400 hover:text-white transition-colors">Back to Agentry</a>
         </header>
-        <main className="flex-1 flex items-center justify-center px-5 py-16">
-          <section className="w-full max-w-xl rounded-2xl border border-white/[0.09] bg-white/[0.025] p-7 sm:p-10 shadow-2xl shadow-emerald-950/10">
-            <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
-              <GitBranch className="h-6 w-6" />
-            </div>
-            <p className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-emerald-400">Agentry workspace</p>
-            <h1 className="mb-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Your workspace starts here.</h1>
-            <p className="mb-7 text-sm leading-7 text-slate-400 sm:text-base">
-              Continue through Agentry's secure sign-in handoff to open your workspace. Your session is established on the workspace host so its security and authentication controls remain intact.
-            </p>
-            <button
-              type="button"
-              onClick={handleOpenChat}
-              disabled={authLoading || provisioning}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-semibold text-[#04110c] transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {provisioning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-              {authLoading ? 'Checking your session…' : provisioning ? 'Opening secure workspace…' : currentUser ? 'Continue to workspace' : 'Sign in and continue'}
-            </button>
-            <p className="mt-5 text-center text-xs leading-6 text-slate-500">
-              The workspace opens in its secure first-party session. This keeps authentication working without weakening browser or server security.
-            </p>
-          </section>
+        <main className="flex-1 min-h-0">
+          <iframe
+            src="https://saadpie1-qwen-0-8.hf.space"
+            title="Agentry DeepSeek Harness workspace"
+            className="block h-[calc(100dvh-3.5rem)] min-h-[32rem] w-full border-0 bg-[#06080d]"
+            allow="clipboard-read; clipboard-write; microphone; fullscreen"
+            allowFullScreen
+          />
         </main>
       </div>
     );
