@@ -76,6 +76,7 @@ jobs:
             --region us-central1 \
             --project steveai-f4a56 \
             --allow-unauthenticated \
+            --ingress all \
             --port 8080 \
             --timeout 3600 \
             --max-instances 20 \
@@ -93,6 +94,24 @@ jobs:
           esac
           echo "VITE_DSH_PROXY_ORIGIN=$PROXY_URL" >> "$GITHUB_ENV"
 
+      - name: Smoke-test Cloud Run proxy
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          PROXY_URL="$(gcloud run services describe agentry-dsh-proxy --region us-central1 --project steveai-f4a56 --format='value(status.url)')"
+          curl --fail --silent --show-error "$PROXY_URL/healthz" | grep -q '"ok":true'
+          ROOT_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' "$PROXY_URL/")"
+          if [ "$ROOT_STATUS" != "401" ]; then
+            echo "::error title=VALIDATION_FAILED::Expected unauthenticated DSH root to remain 401; received $ROOT_STATUS."
+            exit 1
+          fi
+          curl --silent --show-error --dump-header /tmp/dsh-proxy-cors.headers --output /dev/null \
+            --request OPTIONS \
+            --header "Origin: https://agentry.web.app" \
+            --header "Access-Control-Request-Method: POST" \
+            --header "Access-Control-Request-Headers: content-type" \
+            "$PROXY_URL/api/auth/bridge"
+          grep -qi '^access-control-allow-origin: https://agentry.web.app' /tmp/dsh-proxy-cors.headers
+
       - name: Build production site
         run: npm run build
 
@@ -103,3 +122,14 @@ jobs:
       - name: Deploy Agentry Firebase Hosting
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: firebase deploy --only hosting:agentry --project steveai-f4a56 --non-interactive
+
+      - name: Verify live Firebase workspace points to the deployed proxy
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          HTML="$(curl --fail --silent --show-error https://agentry.web.app/workspace)"
+          ASSET="$(printf '%s' "$HTML" | grep -Eo 'assets/main-[A-Za-z0-9_-]+\\.js' | head -1)"
+          if [ -z "$ASSET" ]; then
+            echo "::error title=VALIDATION_FAILED::Firebase workspace HTML did not expose a main bundle."
+            exit 1
+          fi
+          curl --fail --silent --show-error "https://agentry.web.app/$ASSET" | grep -Fq "$VITE_DSH_PROXY_ORIGIN"
