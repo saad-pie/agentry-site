@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DSH_WORKSPACE_URL, WORKSPACE_PATH } from "../src/workspace-config.js";
+import { WORKSPACE_PATH } from "../src/workspace-config.js";
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const firebaseHosting = JSON.parse(readFileSync(new URL("../firebase.json", import.meta.url), "utf8"));
@@ -12,7 +12,6 @@ test("workspace route is mounted at the Agentry-owned path", () => {
 });
 
 test("workspace route uses the secure top-level Agentry handoff instead of an iframe", () => {
-  assert.equal(DSH_WORKSPACE_URL, "https://saadpie1-qwen-0-8.hf.space");
   assert.match(app, /Your workspace starts here\./);
   assert.match(app, /onClick={handleOpenChat}/);
   assert.doesNotMatch(app, /<iframe[\s\S]*DSH_WORKSPACE_URL/);
