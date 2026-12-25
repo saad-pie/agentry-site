@@ -12,10 +12,10 @@ test("workspace route is mounted at the Agentry-owned path", () => {
 });
 
 test("workspace route directly embeds the Hugging Face Space", () => {
-  assert.match(app, /<iframe[\\s\\S]*src="https:\\/\\/saadpie1-qwen-0-8\\.hf\\.space"/);
+  assert.match(app, /<iframe[\s\S]*src="https:\/\/saadpie1-qwen-0-8\.hf\.space"/);
   assert.match(app, /title="Agentry DeepSeek Harness workspace"/);
   assert.match(app, /allowFullScreen/);
-  assert.doesNotMatch(app, /Your workspace starts here\\./);
+  assert.doesNotMatch(app, /Your workspace starts here\./);
 });
 
 test("existing top-level DSH authentication bridge remains unchanged", () => {
