@@ -86,7 +86,7 @@ export default function App() {
   const [workspaceAuthError, setWorkspaceAuthError] = useState<string | null>(null);
   const [workspaceAuthAttempt, setWorkspaceAuthAttempt] = useState(0);
   const [workspaceAuthenticatedUid, setWorkspaceAuthenticatedUid] = useState<string | null>(null);
-  const DSH_PROXY_ORIGIN = (import.meta.env.VITE_DSH_PROXY_ORIGIN || '').replace(/\\/+$/, '');
+  const DSH_PROXY_ORIGIN = (import.meta.env.VITE_DSH_PROXY_ORIGIN || '').replace(/\/+$/, '');
 
   // Account Settings / Deletion states
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
