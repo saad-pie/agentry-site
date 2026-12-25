@@ -86,6 +86,7 @@ export default function App() {
   const [workspaceAuthError, setWorkspaceAuthError] = useState<string | null>(null);
   const [workspaceAuthAttempt, setWorkspaceAuthAttempt] = useState(0);
   const [workspaceAuthenticatedUid, setWorkspaceAuthenticatedUid] = useState<string | null>(null);
+  const DSH_PROXY_ORIGIN = (import.meta.env.VITE_DSH_PROXY_ORIGIN || '').replace(/\\/+$/, '');
 
   // Account Settings / Deletion states
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
@@ -161,6 +162,7 @@ export default function App() {
 
     const authenticateWorkspace = async () => {
       try {
+        if (!DSH_PROXY_ORIGIN) throw new Error('CONFIG_MISSING: VITE_DSH_PROXY_ORIGIN');
         await user.reload();
         if (!user.emailVerified) throw new Error('EMAIL_VERIFICATION_REQUIRED');
 
@@ -185,7 +187,7 @@ export default function App() {
 
         let bridgeResponse: Response;
         try {
-          bridgeResponse = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/bridge', {
+          bridgeResponse = await fetch(`${DSH_PROXY_ORIGIN}/api/auth/bridge`, {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
@@ -444,7 +446,7 @@ export default function App() {
             </div>
           ) : workspaceAuthStatus === 'ready' && workspaceAuthenticatedUid === currentUser?.uid ? (
             <iframe
-              src="https://saadpie1-qwen-0-8.hf.space"
+              src={`${DSH_PROXY_ORIGIN}/`}
               title="Agentry DeepSeek Harness workspace"
               className="block h-[calc(100dvh-3.5rem)] min-h-[32rem] w-full border-0 bg-[#06080d]"
               allow="clipboard-read; clipboard-write; microphone; fullscreen"

@@ -11,16 +11,17 @@ test("workspace route is mounted at the Agentry-owned path", () => {
   assert.match(app, /currentPath === WORKSPACE_PATH/);
 });
 
-test("workspace route authenticates the Agentry user before mounting the HF iframe", () => {
+test("workspace route authenticates the Agentry user before mounting the Cloud Run DSH proxy", () => {
   assert.match(app, /credentials: 'include'/);
-  assert.match(app, /api\/auth\/dsh-assertion/);
-  assert.match(app, /api\/auth\/bridge/);
-  assert.match(app, /setWorkspaceAuthenticatedUid\(user\.uid\)/);
-  assert.match(app, /workspaceAuthStatus === 'ready' && workspaceAuthenticatedUid === currentUser\?\.uid/);
-  assert.match(app, /<iframe[\s\S]*src="https:\/\/saadpie1-qwen-0-8\.hf\.space"/);
+  assert.match(app, /api\\/auth\\/dsh-assertion/);
+  assert.match(app, /VITE_DSH_PROXY_ORIGIN/);
+  assert.match(app, /fetch\\(\`\\$\\{DSH_PROXY_ORIGIN\\}\\/api\\/auth\\/bridge\`/);
+  assert.match(app, /setWorkspaceAuthenticatedUid\\(user\\.uid\\)/);
+  assert.match(app, /workspaceAuthStatus === 'ready' && workspaceAuthenticatedUid === currentUser\\?\\.uid/);
+  assert.match(app, /<iframe[\\s\\S]*src={\`\\$\\{DSH_PROXY_ORIGIN\\}\\/\`}/);
   assert.match(app, /title="Agentry DeepSeek Harness workspace"/);
   assert.match(app, /allowFullScreen/);
-  assert.doesNotMatch(app, /Your workspace starts here\./);
+  assert.doesNotMatch(app, /Your workspace starts here\\./);
 });
 
 test("Chat actions stay on the Agentry workspace route", () => {
