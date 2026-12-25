@@ -11,15 +11,21 @@ test("workspace route is mounted at the Agentry-owned path", () => {
   assert.match(app, /currentPath === WORKSPACE_PATH/);
 });
 
-test("workspace route directly embeds the Hugging Face Space", () => {
+test("workspace route authenticates the Agentry user before mounting the HF iframe", () => {
+  assert.match(app, /credentials: 'include'/);
+  assert.match(app, /api\/auth\/dsh-assertion/);
+  assert.match(app, /api\/auth\/bridge/);
+  assert.match(app, /setWorkspaceAuthenticatedUid\(user\.uid\)/);
+  assert.match(app, /workspaceAuthStatus === 'ready' && workspaceAuthenticatedUid === currentUser\?\.uid/);
   assert.match(app, /<iframe[\s\S]*src="https:\/\/saadpie1-qwen-0-8\.hf\.space"/);
   assert.match(app, /title="Agentry DeepSeek Harness workspace"/);
   assert.match(app, /allowFullScreen/);
   assert.doesNotMatch(app, /Your workspace starts here\./);
 });
 
-test("existing top-level DSH authentication bridge remains unchanged", () => {
-  assert.match(app, /form\.action = "https:\/\/saadpie1-qwen-0-8\.hf\.space\/api\/auth\/bridge";/);
+test("Chat actions stay on the Agentry workspace route", () => {
+  assert.match(app, /navigateTo\(WORKSPACE_PATH\)/);
+  assert.doesNotMatch(app, /form\.action = "https:\/\/saadpie1-qwen-0-8\.hf\.space\/api\/auth\/bridge";/);
 });
 
 

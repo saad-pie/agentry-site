@@ -81,6 +81,12 @@ export default function App() {
   // Provisioning state
   const [provisioning, setProvisioning] = useState(false);
 
+  // Workspace authentication is completed before the cross-site iframe mounts.
+  const [workspaceAuthStatus, setWorkspaceAuthStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [workspaceAuthError, setWorkspaceAuthError] = useState<string | null>(null);
+  const [workspaceAuthAttempt, setWorkspaceAuthAttempt] = useState(0);
+  const [workspaceAuthenticatedUid, setWorkspaceAuthenticatedUid] = useState<string | null>(null);
+
   // Account Settings / Deletion states
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -138,6 +144,80 @@ export default function App() {
       window.removeEventListener('popstate', handlePopState);
     };
   }, []);
+
+  useEffect(() => {
+    if (currentPath !== WORKSPACE_PATH || authLoading) return;
+
+    const user = auth.currentUser;
+    if (!user) {
+      window.location.replace(`/login?next=${encodeURIComponent(WORKSPACE_PATH)}`);
+      return;
+    }
+
+    let cancelled = false;
+    setWorkspaceAuthStatus('loading');
+    setWorkspaceAuthError(null);
+    setWorkspaceAuthenticatedUid(null);
+
+    const authenticateWorkspace = async () => {
+      try {
+        await user.reload();
+        if (!user.emailVerified) throw new Error('EMAIL_VERIFICATION_REQUIRED');
+
+        const idToken = await user.getIdToken(true);
+        const assertionResponse = await fetch(agentryAuthApiUrl('/api/auth/dsh-assertion'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id_token: idToken }),
+        });
+        const assertionPayload = await assertionResponse.json().catch(() => ({}));
+        if (!assertionResponse.ok) {
+          const reason = typeof assertionPayload?.error === 'string'
+            ? assertionPayload.error
+            : `HTTP ${assertionResponse.status}`;
+          throw new Error(`AGENTRY_ASSERTION_FAILED: ${reason}`);
+        }
+
+        const assertion = assertionPayload?.assertion;
+        if (typeof assertion !== 'string' || !assertion) {
+          throw new Error('AGENTRY_ASSERTION_RESPONSE_INVALID: no assertion was returned.');
+        }
+
+        let bridgeResponse: Response;
+        try {
+          bridgeResponse = await fetch('https://saadpie1-qwen-0-8.hf.space/api/auth/bridge', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ assertion }),
+          });
+        } catch (error: any) {
+          throw new Error(`DSH_SESSION_BRIDGE_NETWORK_ERROR: ${error?.name || 'NetworkError'}`);
+        }
+
+        const bridgePayload = await bridgeResponse.json().catch(() => ({}));
+        if (!bridgeResponse.ok || bridgePayload?.ok !== true) {
+          const reason = typeof bridgePayload?.error === 'string'
+            ? bridgePayload.error
+            : `HTTP ${bridgeResponse.status}`;
+          throw new Error(`DSH_SESSION_BRIDGE_FAILED: ${reason}`);
+        }
+
+        if (!cancelled) {
+          setWorkspaceAuthenticatedUid(user.uid);
+          setWorkspaceAuthStatus('ready');
+        }
+      } catch (error: any) {
+        if (!cancelled) {
+          setWorkspaceAuthError(error?.message || 'WORKSPACE_AUTH_FAILED');
+          setWorkspaceAuthStatus('error');
+        }
+      }
+    };
+
+    void authenticateWorkspace();
+    return () => { cancelled = true; };
+  }, [currentPath, authLoading, workspaceAuthAttempt]);
 
   const navigateTo = (path: string) => {
     window.history.pushState({}, '', path);
@@ -239,43 +319,11 @@ export default function App() {
         window.location.href = `/login?next=${encodeURIComponent(WORKSPACE_PATH)}`;
         return;
       }
-      const idToken = await auth.currentUser.getIdToken(true);
-      const assertionResponse = await fetch(agentryAuthApiUrl("/api/auth/dsh-assertion"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id_token: idToken }),
-      });
-      const assertionPayload = await assertionResponse.json().catch(() => ({}));
-      if (!assertionResponse.ok) {
-        const reason = typeof assertionPayload?.error === "string"
-          ? assertionPayload.error
-          : `HTTP ${assertionResponse.status}`;
-        throw new Error(`Agentry handoff failed: ${reason}.`);
-      }
-      const { assertion } = assertionPayload;
-      if (typeof assertion !== "string" || !assertion) {
-        throw new Error("The Site returned an invalid DSH handoff.");
-      }
-
-      // The short-lived Agentry assertion is sent in a POST body, never a URL.
-      // Top-level navigation lets DSH set its HttpOnly SameSite=Lax cookie.
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = "https://saadpie1-qwen-0-8.hf.space/api/auth/bridge";
-      form.enctype = "application/x-www-form-urlencoded";
-      form.style.display = "none";
-
-      const assertionField = document.createElement("input");
-      assertionField.type = "hidden";
-      assertionField.name = "assertion";
-      assertionField.value = assertion;
-      form.appendChild(assertionField);
-
-      document.body.appendChild(form);
-      form.submit();
+      navigateTo(WORKSPACE_PATH);
     } catch (error: any) {
-      console.error("Provision error:", error);
-      alert("Authentication failed: " + error.message);
+      console.error("Workspace navigation failed:", error);
+      alert("Could not verify your Agentry session. Please try again.");
+    } finally {
       setProvisioning(false);
     }
   }
@@ -389,13 +437,42 @@ export default function App() {
           <a href="/" className="text-xs text-slate-400 hover:text-white transition-colors">Back to Agentry</a>
         </header>
         <main className="flex-1 min-h-0">
-          <iframe
-            src="https://saadpie1-qwen-0-8.hf.space"
-            title="Agentry DeepSeek Harness workspace"
-            className="block h-[calc(100dvh-3.5rem)] min-h-[32rem] w-full border-0 bg-[#06080d]"
-            allow="clipboard-read; clipboard-write; microphone; fullscreen"
-            allowFullScreen
-          />
+          {authLoading || workspaceAuthStatus === 'loading' ? (
+            <div className="flex h-[calc(100dvh-3.5rem)] min-h-[32rem] flex-col items-center justify-center gap-3 text-slate-400" role="status" aria-live="polite">
+              <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
+              <p className="text-sm">Preparing your secure workspace…</p>
+            </div>
+          ) : workspaceAuthStatus === 'ready' && workspaceAuthenticatedUid === currentUser?.uid ? (
+            <iframe
+              src="https://saadpie1-qwen-0-8.hf.space"
+              title="Agentry DeepSeek Harness workspace"
+              className="block h-[calc(100dvh-3.5rem)] min-h-[32rem] w-full border-0 bg-[#06080d]"
+              allow="clipboard-read; clipboard-write; microphone; fullscreen"
+              allowFullScreen
+            />
+          ) : (
+            <div className="flex h-[calc(100dvh-3.5rem)] min-h-[32rem] flex-col items-center justify-center gap-4 px-6 text-center">
+              <div className="max-w-md space-y-2">
+                <p className="text-sm font-semibold text-white">
+                  {workspaceAuthError === 'EMAIL_VERIFICATION_REQUIRED'
+                    ? 'Verify your Agentry email to continue.'
+                    : 'Agentry could not establish your secure DSH session.'}
+                </p>
+                {workspaceAuthError && (
+                  <p className="break-words text-xs text-slate-500">{workspaceAuthError}</p>
+                )}
+              </div>
+              {workspaceAuthError !== 'EMAIL_VERIFICATION_REQUIRED' && (
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceAuthAttempt((attempt) => attempt + 1)}
+                  className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                >
+                  Retry secure sign-in
+                </button>
+              )}
+            </div>
+          )}
         </main>
       </div>
     );
