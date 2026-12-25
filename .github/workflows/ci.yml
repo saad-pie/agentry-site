@@ -63,6 +63,11 @@ jobs:
         with:
           project_id: steveai-f4a56
 
+      - name: Enable required Google Cloud APIs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project steveai-f4a56
+
       - name: Deploy DSH reverse proxy to Cloud Run
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
