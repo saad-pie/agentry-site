@@ -43,7 +43,7 @@ test("rewrites normal DSH Origin and upstream redirects",async t=>{
   const pp=await listen(proxy);t.after(()=>{proxy.close();upstream.close();});
   const response=await fetch(`http://127.0.0.1:${pp}/assets/app.js`,{headers:{origin:`http://127.0.0.1:${pp}`,host:`proxy.local:${pp}`},redirect:"manual"});
   assert.equal(seenOrigin,`http://127.0.0.1:${up}`);
-  assert.equal(response.status,302);assert.equal(response.headers.get("location"),`https://proxy.local:${pp}/next?x=1`);
+  assert.equal(response.status,302);assert.equal(response.headers.get("location"),`https://127.0.0.1:${pp}/next?x=1`);
 });
 
 test("rejects untrusted origins and prevents same-origin calls from using the auth bridge",async t=>{

@@ -1,5 +1,6 @@
 import http from "node:http";
 import https from "node:https";
+import { pathToFileURL } from "node:url";
 
 const HOP = new Set(["connection","keep-alive","proxy-authenticate","proxy-authorization","te","trailer","transfer-encoding","upgrade"]);
 const AUTH_PATHS = new Set(["/api/auth/bridge","/api/auth/deprovision"]);
@@ -175,7 +176,7 @@ export function createProxyServer({upstreamOrigin,publicOrigin}) {
   return server;
 }
 
-if(process.env.NODE_ENV!=="test") {
+if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port=Number(process.env.PORT||8080);
   const upstreamOrigin=process.env.DSH_UPSTREAM_ORIGIN||"https://saadpie1-qwen-0-8.hf.space";
   const publicOrigin=process.env.AGENTRY_SITE_ORIGIN||"https://agentry.web.app";
