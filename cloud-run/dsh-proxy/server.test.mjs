@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createProxyServer, rewriteLocation } from "./server.mjs";
 
@@ -54,6 +56,49 @@ test("rejects untrusted origins and prevents same-origin calls from using the au
   assert.equal(bad.status,403);assert.deepEqual(await bad.json(),{ok:false,error:"ORIGIN_NOT_ALLOWED"});
   const bridge=await fetch(`http://127.0.0.1:${pp}/api/auth/bridge`,{method:"POST",headers:{origin:`http://127.0.0.1:${pp}`,host:`proxy.local:${pp}`,"content-type":"application/json"},body:"{}"});
   assert.equal(bridge.status,403);assert.deepEqual(await bridge.json(),{ok:false,error:"AUTH_BRIDGE_ORIGIN_REQUIRED"});
+});
+
+test("proxies WebSocket upgrades and rewrites the upstream Origin",async t=>{
+  let seen;
+  const upstream=http.createServer();
+  upstream.on("upgrade",(req,socket)=>{
+    seen={path:req.url,origin:req.headers.origin,upgrade:req.headers.upgrade,connection:req.headers.connection};
+    const key=req.headers["sec-websocket-key"];
+    const accept=createHash("sha1").update(key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+    socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: "+accept+"\\r\\n\\r\\n");
+  });
+  const up=await listen(upstream);
+  const proxy=createProxyServer({upstreamOrigin:`http://127.0.0.1:${up}`,publicOrigin:SITE});
+  const pp=await listen(proxy);t.after(()=>{proxy.close();upstream.close();});
+  const client=net.connect(pp,"127.0.0.1");
+  await once(client,"connect");
+  const key=Buffer.from("websocket-test-key").toString("base64");
+  client.write([
+    "GET /rpc?transport=websocket HTTP/1.1",
+    `Host: 127.0.0.1:${pp}`,
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    `Sec-WebSocket-Key: ${key}`,
+    "Sec-WebSocket-Version: 13",
+    `Origin: http://127.0.0.1:${pp}`,
+    "",
+    "",
+  ].join("\\r\\n"));
+  const response=await new Promise((resolve,reject)=>{
+    let data="";
+    const timeout=setTimeout(()=>reject(new Error("websocket handshake timed out")),3000);
+    client.on("data",chunk=>{
+      data+=chunk.toString("latin1");
+      if(data.includes("\\r\\n\\r\\n")){clearTimeout(timeout);resolve(data);}
+    });
+    client.on("error",reject);
+  });
+  assert.match(response,/^HTTP\\/1\\.1 101 Switching Protocols/);
+  assert.equal(seen.path,"/rpc?transport=websocket");
+  assert.equal(seen.origin,`http://127.0.0.1:${up}`);
+  assert.equal(seen.upgrade,"websocket");
+  assert.match(seen.connection,/Upgrade/i);
+  client.destroy();
 });
 
 test("health checks do not contact the DSH upstream",async t=>{
