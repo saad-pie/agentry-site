@@ -93,7 +93,7 @@ test("proxies WebSocket upgrades and rewrites the upstream Origin",async t=>{
     });
     client.on("error",reject);
   });
-  assert.match(response,/^HTTP\\/1\\.1 101 Switching Protocols/);
+  assert.ok(response.startsWith("HTTP/1.1 101 Switching Protocols"));
   assert.equal(seen.path,"/rpc?transport=websocket");
   assert.equal(seen.origin,`http://127.0.0.1:${up}`);
   assert.equal(seen.upgrade,"websocket");
