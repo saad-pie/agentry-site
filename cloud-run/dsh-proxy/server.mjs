@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import { pathToFileURL } from "node:url";
+import { isIP } from "node:net";
 
 const HOP = new Set(["connection","keep-alive","proxy-authenticate","proxy-authorization","te","trailer","transfer-encoding","upgrade"]);
 const AUTH_PATHS = new Set(["/api/auth/bridge","/api/auth/deprovision"]);
@@ -53,7 +54,14 @@ function requestHeaders(req, upstream, origin) {
   headers.origin=origin;
   headers["x-forwarded-host"]=req.headers.host || "";
   headers["x-forwarded-proto"]="https";
-  const forwarded=String(req.headers["x-forwarded-for"]||"").split(",").map(x=>x.trim()).filter(Boolean).slice(-8);
+  const forwardedValues=String(req.headers["x-forwarded-for"]||"").split(",").map(x=>x.trim()).filter(Boolean);
+  const platformClientIp=forwardedValues.at(-1);
+  // Cloud Run appends the address it observed at the right edge of X-Forwarded-For.
+  // Never trust a caller-supplied X-Real-IP; replace it with that validated value.
+  headers["x-real-ip"]=platformClientIp && isIP(platformClientIp)
+    ? platformClientIp
+    : (req.socket.remoteAddress || "unknown");
+  const forwarded=forwardedValues.slice(-8);
   if(req.socket.remoteAddress) forwarded.push(req.socket.remoteAddress);
   if(forwarded.length) headers["x-forwarded-for"]=forwarded.join(", ");
   if(req.headers.referer) {

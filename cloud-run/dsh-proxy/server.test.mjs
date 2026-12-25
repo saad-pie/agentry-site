@@ -36,15 +36,18 @@ test("proxies auth bridge requests and preserves CORS and partitioned cookies",a
 
 test("rewrites normal DSH Origin and upstream redirects",async t=>{
   let seenOrigin="";
+  let seenRealIp="";
   const upstream=http.createServer((req,res)=>{
     seenOrigin=req.headers.origin;
+    seenRealIp=req.headers["x-real-ip"];
     res.writeHead(302,{location:`http://127.0.0.1:${up}/next?x=1`});res.end();
   });
   const up=await listen(upstream);
   const proxy=createProxyServer({upstreamOrigin:`http://127.0.0.1:${up}`,publicOrigin:SITE});
   const pp=await listen(proxy);t.after(()=>{proxy.close();upstream.close();});
-  const response=await fetch(`http://127.0.0.1:${pp}/assets/app.js`,{headers:{origin:`http://127.0.0.1:${pp}`,host:`proxy.local:${pp}`},redirect:"manual"});
+  const response=await fetch(`http://127.0.0.1:${pp}/assets/app.js`,{headers:{origin:`http://127.0.0.1:${pp}`,host:`proxy.local:${pp}`,"x-forwarded-for":"203.0.113.7, 198.51.100.9","x-real-ip":"192.0.2.123"},redirect:"manual"});
   assert.equal(seenOrigin,`http://127.0.0.1:${up}`);
+  assert.equal(seenRealIp,"198.51.100.9","the trusted rightmost Cloud Run forwarding address replaces client-supplied X-Real-IP");
   assert.equal(response.status,302);assert.equal(response.headers.get("location"),`https://127.0.0.1:${pp}/next?x=1`);
 });
 
