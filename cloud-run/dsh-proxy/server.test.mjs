@@ -65,11 +65,11 @@ test("proxies WebSocket upgrades and rewrites the upstream Origin",async t=>{
     seen={path:req.url,origin:req.headers.origin,upgrade:req.headers.upgrade,connection:req.headers.connection};
     const key=req.headers["sec-websocket-key"];
     const accept=createHash("sha1").update(key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
-    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n");
+    socket.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n");
   });
   const up=await listen(upstream);
   const proxy=createProxyServer({upstreamOrigin:`http://127.0.0.1:${up}`,publicOrigin:SITE});
-  const pp=await listen(proxy);t.after(()=>{proxy.close();upstream.close();});
+  const pp=await listen(proxy);t.after(()=>{proxy.closeAllConnections();upstream.closeAllConnections();proxy.close();upstream.close();});
   const client=net.connect(pp,"127.0.0.1");
   await once(client,"connect");
   const key=Buffer.from("websocket-test-key").toString("base64");
