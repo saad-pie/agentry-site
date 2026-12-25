@@ -127,7 +127,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           HTML="$(curl --fail --silent --show-error https://agentry.web.app/workspace)"
-          ASSET="$(printf '%s' "$HTML" | grep -Eo 'assets/main-[A-Za-z0-9_-]+\\.js' | head -1)"
+          ASSET="$(printf '%s' "$HTML" | grep -Eo 'assets/main-[A-Za-z0-9_-]+\.js' | head -1)"
           if [ -z "$ASSET" ]; then
             echo "::error title=VALIDATION_FAILED::Firebase workspace HTML did not expose a main bundle."
             exit 1
